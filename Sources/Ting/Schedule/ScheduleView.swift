@@ -135,6 +135,15 @@ private struct ScheduleContent: View {
         return nonempty.isEmpty ? Array(plan.days.prefix(1)) : nonempty
     }
 
+    /// The first event of a day scrolls in together with its day header.
+    private func scrollTarget(for rowID: String) -> String {
+        for day in shownDays {
+            guard let first = day.events.first, day.rowID(for: first) == rowID else { continue }
+            return ScheduleDayView.headID(day)
+        }
+        return rowID
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             AvailabilityCard(availability: plan.availability, now: now)
@@ -165,8 +174,9 @@ private struct ScheduleContent: View {
                         .padding(.vertical, 2)
                     }
                     .scrollIndicators(.automatic)
+                    // Minimal scroll, as in native lists: rows already in view stay where they are.
                     .onChange(of: selectedRowID) {
-                        if let selectedRowID { proxy.scrollTo(selectedRowID, anchor: .center) }
+                        if let selectedRowID { proxy.scrollTo(scrollTarget(for: selectedRowID)) }
                     }
                 }
                 .frame(minHeight: 260, maxHeight: .infinity)
@@ -227,27 +237,39 @@ private struct ScheduleDayView: View {
     let onSelect: (String) -> Void
     let onJoin: (String) -> Void
 
+    /// Scroll target for the header plus the rows up to the first event.
+    static func headID(_ day: ScheduleDay) -> String {
+        "day-head@\(Int(day.date.timeIntervalSinceReferenceDate))"
+    }
+
     var body: some View {
+        let rows = day.rows
+        let headCount = (rows.firstIndex { if case .event = $0 { true } else { false } } ?? rows.count - 1) + 1
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(ScheduleFormat.day(day.date, now: now)).scaledFont(size: 12, weight: .semibold)
-                Rectangle().fill(Color.tingStroke.opacity(0.45)).frame(height: 0.75)
-            }
-            let rows = day.rows
-            if rows.isEmpty {
-                Text("No events").scaledFont(size: 11).foregroundStyle(Color.tingMuted).padding(.leading, 94)
-            } else {
-                ForEach(rows) { row in
-                    switch row {
-                    case .event(let event):
-                        let rowID = day.rowID(for: event)
-                        ScheduleEventRow(event: event, now: now, selected: rowID == selectedRowID,
-                                         onSelect: { onSelect(rowID) }, onJoin: { onJoin(rowID) })
-                            .id(rowID)
-                    case .free(let slot): ScheduleFreeRow(slot: slot)
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(ScheduleFormat.day(day.date, now: now)).scaledFont(size: 12, weight: .semibold)
+                    Rectangle().fill(Color.tingStroke.opacity(0.45)).frame(height: 0.75)
                 }
+                if rows.isEmpty {
+                    Text("No events").scaledFont(size: 11).foregroundStyle(Color.tingMuted).padding(.leading, 94)
+                }
+                ForEach(rows.prefix(headCount)) { rowView($0) }
             }
+            .id(Self.headID(day))
+            ForEach(rows.dropFirst(headCount)) { rowView($0) }
+        }
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: ScheduleDay.Row) -> some View {
+        switch row {
+        case .event(let event):
+            let rowID = day.rowID(for: event)
+            ScheduleEventRow(event: event, now: now, selected: rowID == selectedRowID,
+                             onSelect: { onSelect(rowID) }, onJoin: { onJoin(rowID) })
+                .id(rowID)
+        case .free(let slot): ScheduleFreeRow(slot: slot)
         }
     }
 }
