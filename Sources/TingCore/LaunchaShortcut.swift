@@ -82,6 +82,7 @@ extension LauncherHotkey {
         case .clipbawd: config.clipbawd.hotkey = hotkey
         case .chatta: config.chatta.hotkey = hotkey
         case .emojja: config.emojja.hotkey = hotkey
+        case .schedule: config.schedule.hotkey = hotkey
         }
     }
 }

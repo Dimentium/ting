@@ -85,7 +85,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let launchaIssues: Set<ConfigIssue.Kind> = [.missingLeader, .invalidLeader, .invalidAlternateLeader, .invalidLaunchaHotkey, .launchaHotkeyConflict,
                                                     .invalidClipbawdHotkey, .clipbawdHotkeyConflict,
                                                     .invalidChattaHotkey, .chattaHotkeyConflict,
-                                                    .invalidEmojjaHotkey, .emojjaHotkeyConflict]
+                                                    .invalidEmojjaHotkey, .emojjaHotkeyConflict,
+                                                    .invalidScheduleHotkey, .scheduleHotkeyConflict]
         if let error = model.configError ?? model.issues.first(where: { !launchaIssues.contains($0.kind) })?.message {
             problems.addItem(note(error, symbol: "exclamationmark.triangle"))
         }
@@ -123,8 +124,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             }
         }
         let schedule = item("Open My Schedule", #selector(openSchedule))
+        if let hotkey = model.config.schedule.hotkey, model.scheduleHotkeyProblem == nil {
+            schedule.title = "Open My Schedule (\(hotkey.display))"
+        }
         if model.isPaused { schedule.action = nil }
         menu.addItem(schedule)
+        if let problem = model.scheduleHotkeyProblem {
+            problems.addItem(note(problem, symbol: "exclamationmark.triangle"))
+        }
         let chatta = item("Open Chatta", #selector(openChatta))
         if let hotkey = model.config.chatta.hotkey, model.chattaHotkeyProblem == nil {
             chatta.title = "Open Chatta (\(hotkey.display))"

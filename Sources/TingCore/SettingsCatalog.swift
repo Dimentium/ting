@@ -55,6 +55,7 @@ public enum SettingsCatalog {
         .init(id: "bindings", page: .bindings, title: "Bindings and app shortcuts", keywords: "sequence group application key url open direct hotkey conflict window resize move"),
         .init(id: "windows", page: .windows, title: "Window management", keywords: "window resize move half quarter third maximize center restore display monitor screen hotkey shortcut gap tile"),
         .init(id: "schedule", page: .schedule, title: "My Schedule calendars", keywords: "calendar events agenda availability free busy daily plan today upcoming permission access select"),
+        .init(id: "schedule-hotkey", page: .schedule, title: "My Schedule hotkey", keywords: "schedule calendar agenda open global hotkey shortcut key"),
         .init(id: "schedule-selecta", page: .schedule, title: "Now and Next in Selecta",
               keywords: "schedule calendar leader meeting join open shortcut hotkey record show hide event titles privacy " +
                   "position top bottom target keep current visible duration percentage"),

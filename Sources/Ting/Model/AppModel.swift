@@ -25,6 +25,7 @@ final class AppModel {
     private(set) var clipbawdHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var chattaHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var emojjaHotkeyStatus: HotkeyService.Status = .inactive
+    private(set) var scheduleHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var windowHotkeyStatuses: [WindowCommand: HotkeyService.Status] = [:]
     private(set) var loginItemError: String?
     /// Every file of the micro-apps folder, good and broken, by file name.
@@ -100,6 +101,7 @@ final class AppModel {
     /// Sleep, wake, locks and screen changes, for the log.
     @ObservationIgnored private let systemEvents = SystemEventMonitor()
     @ObservationIgnored private var emojjaKey = LeaderDoubleTap(isEnabled: false)
+    @ObservationIgnored private var scheduleKey = LeaderDoubleTap(isEnabled: false)
     @ObservationIgnored private lazy var recordingGate = HotkeyRecordingGate { [weak self] in self?.setRecordingHotkey($0) }
     @ObservationIgnored private let sound = SoundPlayer()
 
@@ -206,7 +208,8 @@ final class AppModel {
     /// The menu-bar item shows its problem mark.
     var needsAttention: Bool {
         configError != nil || hotkeyProblem != nil || launchaHotkeyProblem != nil || clipbawdHotkeyProblem != nil
-            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil || !microAppIssues.isEmpty
+            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil
+            || scheduleHotkeyProblem != nil || !microAppIssues.isEmpty
             || !launcha.chrome.appShortcutProblems.isEmpty || !microHotkeyProblems.isEmpty
             || windowHotkeyStatuses.values.contains { if case .failed = $0 { true } else { false } }
             || issues.contains { $0.kind == .appHotkey || $0.kind == .microHotkey || $0.kind == .windowHotkey }
@@ -266,6 +269,17 @@ final class AppModel {
         }
     }
 
+    /// Why the My Schedule hotkey does not work: invalid, the same as another Ting key, or taken.
+    var scheduleHotkeyProblem: String? {
+        if let issue = issues.first(where: { $0.kind == .invalidScheduleHotkey || $0.kind == .scheduleHotkeyConflict }) {
+            return issue.message
+        }
+        switch scheduleHotkeyStatus {
+        case .failed(let reason): return reason
+        case .inactive, .active: return nil
+        }
+    }
+
     // MARK: Lifecycle
 
     func start() {
@@ -277,6 +291,7 @@ final class AppModel {
             case .clipbawd: self?.clipbawdHotkeyStatus = status
             case .chatta: self?.chattaHotkeyStatus = status
             case .emojja: self?.emojjaHotkeyStatus = status
+            case .schedule: self?.scheduleHotkeyStatus = status
             case .application: self?.refreshAppShortcutProblems()
             case .micro: self?.refreshMicroShortcutProblems()
             case .window: self?.refreshWindowShortcutProblems()
@@ -504,6 +519,11 @@ final class AppModel {
     /// nil removes the emojja hotkey.
     func setEmojjaHotkey(_ hotkey: Hotkey?) {
         update { $0.emojja.hotkey = hotkey }
+    }
+
+    /// nil removes the My Schedule hotkey.
+    func setScheduleHotkey(_ hotkey: Hotkey?) {
+        update { $0.schedule.hotkey = hotkey }
     }
 
     /// The one hotkey of a micro-app, set in Settings; nil removes it.
@@ -887,6 +907,7 @@ final class AppModel {
         clipbawdHotkeyStatus = hotkeys.status(.clipbawd)
         chattaHotkeyStatus = hotkeys.status(.chatta)
         emojjaHotkeyStatus = hotkeys.status(.emojja)
+        scheduleHotkeyStatus = hotkeys.status(.schedule)
     }
 
     func hotkeyReleased(_ slot: HotkeyService.Slot) {
@@ -898,6 +919,7 @@ final class AppModel {
         case .clipbawd: clipbawdKey.release()
         case .chatta: chattaKey.release()
         case .emojja: emojjaKey.release()
+        case .schedule: scheduleKey.release()
         case .application, .micro, .window: break
         }
     }
@@ -990,6 +1012,14 @@ final class AppModel {
             clipbawdPanel.close()
             schedule.close()
             emojja.toggle()
+        case .schedule:
+            guard !isPaused, !isRecordingHotkey,
+                  scheduleKey.press(at: time, menuOpen: false, menuOpenAtRoot: false) != .ignored else { return }
+            if leader.isOpen { leader.close() }
+            if launcha.isOpen { launcha.close() }
+            clipbawdPanel.close()
+            emojja.close()
+            schedule.toggle()
         }
     }
 
