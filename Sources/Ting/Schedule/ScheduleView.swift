@@ -367,6 +367,9 @@ private struct ScheduleEventRow: View {
             }
         }
         .buttonStyle(.plain)
+        // Arrows move the selection; with macOS keyboard navigation on, a focused row would draw a ring
+        // that looks like a second selection.
+        .focusable(false)
         .simultaneousGesture(TapGesture(count: 2).onEnded(onJoin))
         .help(event.meeting.map { "Join \($0.platform.title)" } ?? "No meeting link")
         .accessibilityLabel(accessibilityLabel)
