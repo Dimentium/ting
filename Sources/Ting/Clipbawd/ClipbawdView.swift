@@ -74,7 +74,7 @@ private struct ClipbawdCard: View {
         .background {
             RoundedRectangle(cornerRadius: PickerMetrics.panelRadius, style: .continuous)
                 .fill(Color.tingPanel)
-                .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+                .windowShadowFollowsSize()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Clipbawd")

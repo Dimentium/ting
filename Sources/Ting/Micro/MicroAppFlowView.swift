@@ -181,7 +181,7 @@ private struct Card<Content: View>: View {
         .background {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.soundPanel)
-                .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+                .windowShadowFollowsSize()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("micro-app \(title)")
