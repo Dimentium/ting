@@ -300,6 +300,8 @@ private struct ScheduleEventRow: View {
                             .accessibilityHidden(true)
                     }
                 }
+                // A two-line title outgrows the row's minimum height; keep a margin inside the selection plate.
+                .padding(.vertical, 4)
             }
         }
         .buttonStyle(.plain)
