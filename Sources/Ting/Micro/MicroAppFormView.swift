@@ -313,13 +313,10 @@ private struct FormTextField: NSViewRepresentable {
             : "Return runs. Tab moves to the next field. Escape closes.")
         if focused, coordinator.focusToken != model.focusToken {
             coordinator.focusToken = model.focusToken
-            DispatchQueue.main.async {
-                guard let window = field.window else { return }
-                window.makeFirstResponder(field)
-                (field.currentEditor() as? NSTextView)?.selectAll(nil)
-            }
+            field.takeFocus()
         } else if !focused {
             coordinator.focusToken = model.focusToken
+            field.dropFocusRequest()
         }
     }
 
@@ -360,6 +357,31 @@ private struct FormTextField: NSViewRepresentable {
 /// Reports when it takes keyboard focus, also by a click, so Tab goes on from the right field.
 final class FocusReportingField: NSTextField {
     var onFocus: (() -> Void)?
+    /// Focus was asked for and not taken yet: a field made while the panel was hidden (as after the
+    /// approval panel) is not in a window yet, so it takes focus when it moves into one.
+    private var wantsFocus = false
+
+    /// Takes keyboard focus and selects the text, now or once the field is in a window.
+    func takeFocus() {
+        wantsFocus = true
+        DispatchQueue.main.async { [weak self] in self?.focusIfInWindow() }
+    }
+
+    /// Another field took the focus: a pending request must not take it back.
+    func dropFocusRequest() { wantsFocus = false }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard wantsFocus, window != nil else { return }
+        DispatchQueue.main.async { [weak self] in self?.focusIfInWindow() }
+    }
+
+    private func focusIfInWindow() {
+        guard wantsFocus, let window else { return }
+        wantsFocus = false
+        window.makeFirstResponder(self)
+        (currentEditor() as? NSTextView)?.selectAll(nil)
+    }
 
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
