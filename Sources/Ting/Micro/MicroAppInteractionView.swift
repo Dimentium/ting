@@ -71,7 +71,6 @@ struct MicroAppInteractionBody: View {
                                plainText: text, takesFocus: false,
                                textWidth: CGFloat(MicroAppPanelLayout.textWidth(cardWidth: Double(cardWidth))))
                     .frame(height: 300).accessibilityLabel("Preview")
-                Text("Esc cancels the run.").font(.caption)
             } else if model.isChoice {
                 TextField("Filter options", text: $model.query)
                     .textFieldStyle(.roundedBorder)
@@ -111,11 +110,6 @@ struct MicroAppInteractionBody: View {
             }
             if let error = model.error {
                 Text(error).font(.caption).foregroundStyle(.red)
-            }
-            HStack {
-                Spacer()
-                Button("Continue", action: onSubmit)
-                    .disabled(model.isChoice && model.selectedID == nil)
             }
         }
         .onAppear { focused = true }

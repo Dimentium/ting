@@ -222,7 +222,7 @@ It does not load lazy content or expand virtualized lists. Input passes through 
 Run with `ting-micro run FILE.yaml --allow-effects`; failures stop the pipeline without retry.
 
 `preview: markdown` pauses in the Ting panel to display the previous step's output.
-`text`, `code` and `console` are also supported. Continue passes the original input
+`text`, `code` and `console` are also supported. Return passes the original input
 on unchanged; Esc cancels the whole run. Console `run` rejects interactive previews
 before executing any steps.
 
@@ -284,6 +284,8 @@ value: `command`, `python`, `url`, `ai`, `chatta`, `text`, `json`, `open`, `noti
 Interactive steps ask for an answer **during** the run, unlike file `params`,
 which are asked before it starts. Their output is the next step's input;
 `id` also makes it available as `${steps.ID}` or `$TING_STEP_ID` later.
+The panel has no Continue button: every footer hint of a micro-app panel
+works with a click as well as with its key.
 
 ```yaml
 format: ting.microapp/2
@@ -336,10 +338,10 @@ is parsed strictly as JSON; malformed JSON or invalid items fail the step.
 Use a JSON array for line values that begin with those characters or contain
 line breaks. An empty list stops the run with “No options”; no later step runs.
 
-Type to filter titles and subtitles, use Up/Down to select, and Return to
-confirm. There is no custom answer or multiple selection. Even one option
-needs confirmation. Filtering to no matches disables Continue; clear the
-filter to see the list again.
+Type to filter titles and subtitles, use Up/Down to select, and Return or a
+click on an option to confirm. There is no custom answer or multiple selection.
+Even one option needs confirmation. Filtering to no matches leaves nothing to
+confirm; clear the filter to see the list again.
 
 `details: true` widens the panel and shows the selected option's `value` beside
 the list, as monospaced, selectable text: useful when the value is longer than
@@ -455,7 +457,7 @@ The answer streams into the panel while it arrives. In `ting-micro run`, `access
 | `json: items.0.name` | Reads the input as JSON and outputs the value at the path (keys and indexes joined by `.`; `.` is the whole document). A string gives its text; a map or list pretty JSON. |
 | `open: https://x.org/?q=${input\|url}` | Opens a URL or a file (`/…` or `~/…`); `app: Safari` picks the app. Passes its input on. |
 | `lowkey: HA` | See [lowkey steps](#lowkey-steps). `inspect` and `status` produce output; actions pass input on. |
-| `preview: markdown` | Display the input in Ting and pause until Continue or Esc. |
+| `preview: markdown` | Display the input in Ting and pause until Return or Esc. |
 | `notify: Done` | Shows a notification; `title:` optional. Passes its input on. |
 
 ### `keys` and `paste`
