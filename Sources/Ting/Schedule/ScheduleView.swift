@@ -56,6 +56,8 @@ private struct ScheduleCard: View {
                 GlyphButton(.settings, label: "Schedule settings", help: "Schedule settings · ⌘,",
                             palette: TingPickerStyle.palette, width: 22, height: 22, glyphSize: 13,
                             action: onOpenSettings)
+                    // Arrows and Return belong to the event list: a focused gear would draw a ring.
+                    .focusable(false)
             }
             .padding(.top, 10)
         }
