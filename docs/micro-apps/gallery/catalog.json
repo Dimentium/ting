@@ -63,6 +63,15 @@
       "requirements": "Accessibility permission for window details. No additional tools.",
       "minimumTingVersion": "0.7.28",
       "sha256": "564ef957cddbedd06b8d6048331b4aa6bbde75f7c19612845b462fa56ed7ea03"
+    },
+    {
+      "id": "toggle-macos-theme",
+      "title": "Toggle macOS Theme",
+      "description": "Switch macOS between light and dark appearance.",
+      "dataAccess": "Reads the current system appearance and switches it to the opposite setting. No network requests.",
+      "requirements": "macOS osascript and Automation permission to control System Events.",
+      "minimumTingVersion": "0.7.29",
+      "sha256": "891cdb40a8bd005c2ac7a1ff8498acab12eb8128f7dea9e300c0604083b3b7db"
     }
   ]
 }

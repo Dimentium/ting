@@ -18,6 +18,7 @@ not `main`. Gallery changes reach the app with the next Ting release.
 | [Finder Checksum](finder-checksum.yaml) | Show SHA-256 checksums for files selected in Finder. |
 | [Change Case](change-case.yaml) | Convert clipboard text to upper, lower, or title case. |
 | [About the Active App](app-info.yaml) | Show the active app and its front window details. |
+| [Toggle macOS Theme](toggle-macos-theme.yaml) | Switch macOS between light and dark appearance. |
 
 See [`catalog.json`](catalog.json) for what each tool reads or writes, any network
 use, and what permissions or tools it needs. Curated by Ting means reviewed for
