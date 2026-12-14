@@ -334,8 +334,12 @@ blank lines are ignored. JSON accepts strings or objects:
 
 Objects need nonempty string `title` and string `value`; `subtitle` is an
 optional string. Ting displays the title and subtitle, but passes only `value`
-on. A JSON string is both its label and value. Input starting with `[` or `{`
-is parsed strictly as JSON; malformed JSON or invalid items fail the step.
+on. An optional string `copy` makes Command-Return copy that text for the
+selected option and end the run without later steps, like Esc, with a
+"Copied" toast. Use it for the part worth copying, such as a link's URL. On an
+option without `copy`, Command-Return continues like Return. A JSON string is
+both its label and value. Input starting with `[` or `{` is parsed strictly as
+JSON; malformed JSON or invalid items fail the step.
 Use a JSON array for line values that begin with those characters or contain
 line breaks. An empty list stops the run with “No options”; no later step runs.
 
