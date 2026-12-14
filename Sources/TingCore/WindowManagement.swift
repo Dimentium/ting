@@ -108,19 +108,23 @@ public struct WindowManagementSettings: Equatable, Codable, Sendable {
 
     /// Space in points at screen edges and between adjacent tiles.
     public var gap: Double = 0
+    /// Keep the Stage Manager recent-apps strip clear when macOS is set to show it.
+    public var respectStageManager = false
     public var shortcuts: [WindowShortcut] = []
     /// Entries of "shortcuts" with a command from a newer Ting; written after `shortcuts`.
     public var unsupportedShortcuts: [UnsupportedWindowShortcut] = []
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case gap, shortcuts }
+    private enum CodingKeys: String, CodingKey { case gap, respectStageManager, shortcuts }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = WindowManagementSettings()
         let gap = try container.decodeIfPresent(Double.self, forKey: .gap) ?? defaults.gap
         self.gap = min(max(gap, Self.gapRange.lowerBound), Self.gapRange.upperBound)
+        respectStageManager = try container.decodeIfPresent(Bool.self, forKey: .respectStageManager)
+            ?? defaults.respectStageManager
         shortcuts = defaults.shortcuts
         for entry in try container.decodeIfPresent([UnsupportedWindowShortcut].self, forKey: .shortcuts) ?? [] {
             if let command = WindowCommand(rawValue: entry.command) {
@@ -134,6 +138,7 @@ public struct WindowManagementSettings: Equatable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(gap, forKey: .gap)
+        try container.encode(respectStageManager, forKey: .respectStageManager)
         let kept = shortcuts.map { UnsupportedWindowShortcut(command: $0.command.rawValue, hotkey: $0.hotkey) }
         try container.encode(kept + unsupportedShortcuts, forKey: .shortcuts)
     }
@@ -303,6 +308,22 @@ public enum WindowGeometry {
             originY: min(max(centerY - height / 2, destination.minY), destination.maxY - height),
             width: width,
             height: height)
+    }
+
+    /// Keep a window inside the usable area when the app refuses the requested size. Do not
+    /// disturb an axis that fit its slot, and keep the leading/top edge reachable if the
+    /// smallest size the app accepts is larger than the whole usable area.
+    public static func fittedOrigin(for actual: WindowRect, requested: WindowRect,
+                                    visibleFrame: WindowRect, gap: Double) -> WindowRect {
+        let available = inset(visibleFrame, by: gap)
+        var fitted = actual
+        if actual.width > requested.width, actual.minX < available.minX || actual.maxX > available.maxX {
+            fitted.originX = max(available.minX, min(actual.minX, available.maxX - actual.width))
+        }
+        if actual.height > requested.height, actual.minY < available.minY || actual.maxY > available.maxY {
+            fitted.originY = min(available.maxY - actual.height, max(actual.minY, available.minY))
+        }
+        return fitted
     }
 
     /// Changes only the width by `step`, between the minimum and `available`. A window touching one

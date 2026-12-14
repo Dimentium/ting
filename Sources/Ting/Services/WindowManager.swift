@@ -4,7 +4,7 @@ import TingCore
 
 @MainActor
 protocol WindowManaging: AnyObject {
-    func run(_ command: WindowCommand, gap: Double) async throws
+    func run(_ command: WindowCommand, gap: Double, respectStageManager: Bool) async throws
 }
 
 enum WindowManagementError: LocalizedError, Equatable {
@@ -62,13 +62,17 @@ final class WindowManager: WindowManaging {
         pid == ProcessInfo.processInfo.processIdentifier
     }
 
-    func run(_ command: WindowCommand, gap: Double) async throws {
+    func run(_ command: WindowCommand, gap: Double, respectStageManager: Bool) async throws {
         guard AXIsProcessTrusted() else { throw WindowManagementError.accessibility }
         guard let app = NSWorkspace.shared.frontmostApplication else {
             throw WindowManagementError.noFocusedApplication
         }
         let pid = app.processIdentifier
-        let displays = NSScreen.screens.map { WindowDisplay(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        let stageManager = respectStageManager && command != .restore ? StageManagerLayout.current : nil
+        let displays = NSScreen.screens.map { screen in
+            WindowDisplay(frame: screen.frame, visibleFrame: screen.visibleFrame)
+                .reservingStageManager(stageManager)
+        }
         if Self.runsOnMainThread(pid: pid) {
             try worker.run(command, gap: gap, pid: pid, displays: displays)
             return
@@ -83,6 +87,11 @@ final class WindowManager: WindowManaging {
 struct WindowDisplay: Sendable {
     var frame: CGRect
     var visibleFrame: CGRect
+
+    func reservingStageManager(_ layout: StageManagerLayout?) -> WindowDisplay {
+        guard let layout else { return self }
+        return WindowDisplay(frame: frame, visibleFrame: layout.usableFrame(in: self))
+    }
 }
 
 /// Runs the Accessibility calls of window commands on the thread it is called from, and keeps the
@@ -133,6 +142,7 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
         let hadRestoreFrame = !remember(current, for: identity)
         do {
             let destination: CGRect
+            let destinationDisplay: WindowDisplay
             switch command {
             case .previousDisplay, .nextDisplay:
                 guard displays.count > 1 else { throw WindowManagementError.noOtherDisplay }
@@ -146,6 +156,7 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
                 }
                 let offset = command == .previousDisplay ? -1 : 1
                 let next = displays[ordered[(index + offset + ordered.count) % ordered.count]]
+                destinationDisplay = next
                 destination = cgRect(WindowGeometry.movedFrame(
                     windowRect(current), from: windowRect(screen.visibleFrame),
                     to: windowRect(next.visibleFrame), gap: gap))
@@ -157,8 +168,10 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
                     throw WindowManagementError.operationFailed
                 }
                 destination = cgRect(calculated)
+                destinationDisplay = screen
             }
-            try setFrame(destination, of: window, in: application, primaryTop: primaryTop)
+            try setFrame(destination, of: window, in: application, primaryTop: primaryTop,
+                         layout: (destinationDisplay.visibleFrame, gap))
         } catch {
             if !hadRestoreFrame { forget(identity) }
             throw error
@@ -214,7 +227,7 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
     private static let enhancedUserInterface = "AXEnhancedUserInterface"
 
     private func setFrame(_ appKitFrame: CGRect, of window: AXUIElement, in application: AXUIElement,
-                          primaryTop: CGFloat) throws {
+                          primaryTop: CGFloat, layout: (visibleFrame: CGRect, gap: Double)? = nil) throws {
         guard isSettable(kAXPositionAttribute, on: window) else { throw WindowManagementError.windowCannotMove }
         guard isSettable(kAXSizeAttribute, on: window) else { throw WindowManagementError.windowCannotResize }
         let accessibilityFrame = WindowCoordinates.accessibilityRect(from: appKitFrame, primaryTop: primaryTop)
@@ -235,6 +248,7 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
         }
         // Resize first so the window does not straddle two displays at its old size, move, then resize
         // again: macOS may have limited the size while the window was on the other display.
+        var actualAX: CGRect?
         for attempt in 0..<2 {
             guard AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue) == .success,
                   AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue) == .success,
@@ -243,8 +257,24 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
             }
             // An app may keep a slightly different size (a terminal rounds to its cells): that is
             // not an error, only a missed frame is worth one more try.
-            guard attempt == 0, let actual = try? frame(of: window),
-                  !Self.isClose(actual, to: accessibilityFrame) else { return }
+            if attempt == 0 || layout != nil { actualAX = try? frame(of: window) }
+            guard let actualAX, !Self.isClose(actualAX, to: accessibilityFrame) else { break }
+        }
+
+        // A minimum window size can make the final frame spill past the planned display edge.
+        // Move the size the app actually accepted, without asking it to resize again. Restore
+        // bypasses this correction so it requests the original saved frame exactly.
+        if let layout, let actualAX {
+            let actual = windowRect(WindowCoordinates.appKitRect(from: actualAX, primaryTop: primaryTop))
+            let fitted = WindowGeometry.fittedOrigin(for: actual, requested: windowRect(appKitFrame),
+                                                     visibleFrame: windowRect(layout.visibleFrame), gap: layout.gap)
+            if fitted != actual {
+                var fittedPosition = WindowCoordinates.accessibilityRect(from: cgRect(fitted), primaryTop: primaryTop).origin
+                guard let value = AXValueCreate(.cgPoint, &fittedPosition),
+                      AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success else {
+                    throw WindowManagementError.operationFailed
+                }
+            }
         }
     }
 

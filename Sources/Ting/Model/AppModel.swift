@@ -1085,10 +1085,10 @@ final class AppModel {
     /// window explains it; other failures show a toast. Tests await the returned task.
     @discardableResult
     func runWindowCommand(_ command: WindowCommand) -> Task<Void, Never> {
-        let gap = config.windowManagement.gap
+        let settings = config.windowManagement
         return Task { [weak self, windowManager] in
             do {
-                try await windowManager.run(command, gap: gap)
+                try await windowManager.run(command, gap: settings.gap, respectStageManager: settings.respectStageManager)
             } catch WindowManagementError.accessibility {
                 self?.accessibility.show()
             } catch {
