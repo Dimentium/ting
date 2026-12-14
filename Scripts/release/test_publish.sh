@@ -39,7 +39,7 @@ export RELEASE_FEED_WAIT=0 RELEASE_FEED_INTERVAL=0
 export TEST_SHA=$(shasum -a 256 "$APP/dist/Demo-1.2.3-universal.zip" | cut -d ' ' -f1)
 # HEAD of the checkout (a detached HEAD with no remote: git knows no branch or origin).
 export TEST_HEAD=$(printf '%040d' 1)
-unset RELEASE_T0 RELEASE_TIMING
+unset RELEASE_T0 RELEASE_TIMING CM_DEPLOY_COMMIT
 cat > "$TMP/bin/git" <<'MOCK'
 #!/bin/sh
 echo "git $*" >> "$TEST_TMP/git.log"

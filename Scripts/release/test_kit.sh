@@ -18,7 +18,7 @@ printf '[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n' > "$GIT_C
 export STATE="$TMP/state" RELEASE_SITE_URL=https://site.invalid RELEASE_FEED_WAIT=0 RELEASE_FEED_INTERVAL=0
 export REAL_GIT
 unset $("$REAL_GIT" rev-parse --local-env-vars) GIT_CONFIG_SYSTEM RELEASE_T0 RELEASE_TIMING SPARKLE_BIN \
-  RELEASE_SITE_DEPLOY RELEASE_FEED_URL APP_IDENTITY NOTARY_PROFILE RELEASE_SERIAL_TESTS
+  RELEASE_SITE_DEPLOY RELEASE_FEED_URL APP_IDENTITY NOTARY_PROFILE RELEASE_SERIAL_TESTS CM_DEPLOY_COMMIT
 # An inherited LANDING must never be used: it points at a sentinel checkout.
 SENTINEL="$TMP/sentinel"
 "$REAL_GIT" init -q "$SENTINEL" && "$REAL_GIT" -C "$SENTINEL" commit -q --allow-empty -m sentinel
