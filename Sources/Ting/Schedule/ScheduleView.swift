@@ -49,7 +49,7 @@ private struct ScheduleCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Rectangle().fill(Color.tingAmber.opacity(0.3)).frame(height: 1).padding(.top, 12)
             HStack(spacing: 10) {
-                ShortcutFooter([.init("↑↓", "navigate"), .init("↩", "join"),
+                ShortcutFooter([.init("↩", "join"),
                                 .init("⌘R", "refresh"), .init("esc", "close")],
                                palette: TingPickerStyle.palette)
                 Spacer(minLength: 0)
