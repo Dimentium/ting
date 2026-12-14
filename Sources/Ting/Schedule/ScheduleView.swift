@@ -56,6 +56,8 @@ private struct ScheduleCard: View {
                 GlyphButton(.settings, label: "Schedule settings", help: "Schedule settings · ⌘,",
                             palette: TingPickerStyle.palette, width: 22, height: 22, glyphSize: 13,
                             action: onOpenSettings)
+                    // Arrows and Return belong to the event list: a focused gear would draw a ring.
+                    .focusable(false)
             }
             .padding(.top, 10)
         }
@@ -135,6 +137,23 @@ private struct ScheduleContent: View {
         return nonempty.isEmpty ? Array(plan.days.prefix(1)) : nonempty
     }
 
+    @State private var rowFrames = RowFrames()
+
+    /// A row already in full view never moves the list. A day's first event that needs scrolling in
+    /// brings its day header along, so stepping up into a day shows the day it belongs to.
+    private func scrollTarget(for rowID: String) -> String {
+        for day in shownDays {
+            guard let first = day.events.first, day.rowID(for: first) == rowID else { continue }
+            if rowFrames.isFullyVisible(rowID) { return rowID }
+            return ScheduleDayView.headID(day)
+        }
+        return rowID
+    }
+
+    private var firstRowIDs: Set<String> {
+        Set(shownDays.compactMap { day in day.events.first.map(day.rowID(for:)) })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             AvailabilityCard(availability: plan.availability, now: now)
@@ -159,7 +178,8 @@ private struct ScheduleContent: View {
                         VStack(alignment: .leading, spacing: 16) {
                             ForEach(shownDays) { day in
                                 ScheduleDayView(day: day, now: now, selectedRowID: selectedRowID,
-                                                onSelect: onSelect, onJoin: onJoin)
+                                                onSelect: onSelect, onJoin: onJoin,
+                                                onFirstRowFrame: { rowFrames.frames[$0] = $1 })
                             }
                         }
                         .padding(.vertical, 2)
@@ -168,14 +188,35 @@ private struct ScheduleContent: View {
                     }
                     .scrollIndicators(.automatic)
                     .padding(.horizontal, -20)
+                    .coordinateSpace(name: ScheduleDayView.scrollSpace)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowFrames.viewportHeight = $0 }
+                    // Refreshes and day rollover replace the first events: drop frames of rows that are gone.
+                    .onChange(of: firstRowIDs) { rowFrames.keep(firstRowIDs) }
+                    // Minimal scroll, as in native lists: rows already in view stay where they are.
                     .onChange(of: selectedRowID) {
-                        if let selectedRowID { proxy.scrollTo(selectedRowID, anchor: .center) }
+                        if let selectedRowID { proxy.scrollTo(scrollTarget(for: selectedRowID)) }
                     }
                 }
                 .frame(minHeight: 260, maxHeight: .infinity)
                 .accessibilityLabel("Upcoming calendar events")
             }
         }
+    }
+}
+
+/// Where each day's first event sits in the scroll view. A plain class, so a scroll does not redraw the list.
+@MainActor
+private final class RowFrames {
+    var frames: [String: CGRect] = [:]
+    var viewportHeight: CGFloat = 0
+
+    func isFullyVisible(_ rowID: String) -> Bool {
+        guard let frame = frames[rowID] else { return false }
+        return frame.minY >= -0.5 && frame.maxY <= viewportHeight + 0.5
+    }
+
+    func keep(_ rowIDs: Set<String>) {
+        frames = frames.filter { rowIDs.contains($0.key) }
     }
 }
 
@@ -229,28 +270,51 @@ private struct ScheduleDayView: View {
     let selectedRowID: String?
     let onSelect: (String) -> Void
     let onJoin: (String) -> Void
+    let onFirstRowFrame: (String, CGRect) -> Void
+
+    static let scrollSpace = "schedule-scroll"
+
+    /// Scroll target for the header plus the rows up to the first event.
+    static func headID(_ day: ScheduleDay) -> String {
+        "day-head@\(Int(day.date.timeIntervalSinceReferenceDate))"
+    }
 
     var body: some View {
+        let rows = day.rows
+        let headCount = (rows.firstIndex { if case .event = $0 { true } else { false } } ?? rows.count - 1) + 1
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(ScheduleFormat.day(day.date, now: now)).scaledFont(size: 12, weight: .semibold)
-                Rectangle().fill(Color.tingStroke.opacity(0.45)).frame(height: 0.75)
-            }
-            let rows = day.rows
-            if rows.isEmpty {
-                Text("No events").scaledFont(size: 11).foregroundStyle(Color.tingMuted).padding(.leading, 94)
-            } else {
-                ForEach(rows) { row in
-                    switch row {
-                    case .event(let event):
-                        let rowID = day.rowID(for: event)
-                        ScheduleEventRow(event: event, now: now, selected: rowID == selectedRowID,
-                                         onSelect: { onSelect(rowID) }, onJoin: { onJoin(rowID) })
-                            .id(rowID)
-                    case .free(let slot): ScheduleFreeRow(slot: slot)
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(ScheduleFormat.day(day.date, now: now)).scaledFont(size: 12, weight: .semibold)
+                    Rectangle().fill(Color.tingStroke.opacity(0.45)).frame(height: 0.75)
                 }
+                if rows.isEmpty {
+                    Text("No events").scaledFont(size: 11).foregroundStyle(Color.tingMuted).padding(.leading, 94)
+                }
+                // The head ends with the day's first event, the only row whose frame is needed.
+                ForEach(rows.prefix(headCount)) { rowView($0, measured: true) }
             }
+            .id(Self.headID(day))
+            ForEach(rows.dropFirst(headCount)) { rowView($0, measured: false) }
+        }
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: ScheduleDay.Row, measured: Bool) -> some View {
+        switch row {
+        case .event(let event):
+            let rowID = day.rowID(for: event)
+            let eventRow = ScheduleEventRow(event: event, now: now, selected: rowID == selectedRowID,
+                                            onSelect: { onSelect(rowID) }, onJoin: { onJoin(rowID) })
+                .id(rowID)
+            if measured {
+                eventRow.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.scrollSpace)) } action: {
+                    onFirstRowFrame(rowID, $0)
+                }
+            } else {
+                eventRow
+            }
+        case .free(let slot): ScheduleFreeRow(slot: slot)
         }
     }
 }
@@ -308,6 +372,9 @@ private struct ScheduleEventRow: View {
             }
         }
         .buttonStyle(.plain)
+        // Arrows move the selection; with macOS keyboard navigation on, a focused row would draw a ring
+        // that looks like a second selection.
+        .focusable(false)
         .simultaneousGesture(TapGesture(count: 2).onEnded(onJoin))
         .help(event.meeting.map { "Join \($0.platform.title)" } ?? "No meeting link")
         .accessibilityLabel(accessibilityLabel)
