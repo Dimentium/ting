@@ -152,6 +152,7 @@ public enum WindowShortcutRules {
         case clipbawd
         case chatta
         case emojja
+        case schedule
         case window(String)
         case micro(String)
         case application(String)
@@ -164,6 +165,7 @@ public enum WindowShortcutRules {
             case .clipbawd: "This key is reserved for clipbawd. Choose another shortcut."
             case .chatta: "This key is reserved for chatta. Choose another shortcut."
             case .emojja: "This key is reserved for emojja. Choose another shortcut."
+            case .schedule: "This key is reserved for My Schedule. Choose another shortcut."
             case .window(let name): "This key already runs \(name). Choose another shortcut."
             case .micro(let id): "This key already starts the micro-app \(id). Choose another shortcut."
             case .application(let name): "This key already opens \(name). Choose another shortcut."
@@ -179,6 +181,7 @@ public enum WindowShortcutRules {
         case .clipbawd: return .clipbawd
         case .chatta: return .chatta
         case .emojja: return .emojja
+        case .schedule: return .schedule
         case nil: break
         }
         if let existing = config.windowManagement.shortcuts.first(where: { $0.command != command && $0.hotkey == hotkey }) {
