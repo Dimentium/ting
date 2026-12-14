@@ -46,7 +46,7 @@ struct WindowSettingsView: View {
                                                    .bottomLeftQuarter, .bottomRightQuarter])
             commandSection("Thirds", commands: [.firstThird, .centerThird, .lastThird, .cycleThirds])
             commandSection("Width", commands: [.smallerWidth, .largerWidth, .cycleLeftWidth, .cycleRightWidth])
-            commandSection("Position and Displays", commands: [.maximize, .center, .restore,
+            commandSection("Position and Displays", commands: [.maximize, .maximizeHeight, .maximizeWidth, .center, .restore,
                                                                  .previousDisplay, .nextDisplay])
         }
         .tingSettingsForm()

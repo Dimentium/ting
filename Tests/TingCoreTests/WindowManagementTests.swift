@@ -68,6 +68,24 @@ import Testing
                 == WindowRect(originX: 10, originY: 10, width: 980, height: 780))
     }
 
+    @Test func maximizeHeightKeepsTheColumn() {
+        #expect(WindowGeometry.frame(for: .maximizeHeight, current: current, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 100, originY: 10, width: 300, height: 780))
+        // A window sticking out on the right stays inside the usable width.
+        let outside = WindowRect(originX: 900, originY: 120, width: 300, height: 200)
+        #expect(WindowGeometry.frame(for: .maximizeHeight, current: outside, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 690, originY: 10, width: 300, height: 780))
+    }
+
+    @Test func maximizeWidthKeepsTheRow() {
+        #expect(WindowGeometry.frame(for: .maximizeWidth, current: current, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 10, originY: 120, width: 980, height: 200))
+        // A window sticking out at the top stays inside the usable height.
+        let outside = WindowRect(originX: 100, originY: 700, width: 300, height: 200)
+        #expect(WindowGeometry.frame(for: .maximizeWidth, current: outside, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 10, originY: 590, width: 980, height: 200))
+    }
+
     @Test func displayMovementPreservesSizeAndRelativeCenter() {
         let destination = WindowRect(originX: 1000, originY: 100, width: 800, height: 600)
         let moved = WindowGeometry.movedFrame(current, from: screen, to: destination, gap: 10)
