@@ -86,6 +86,15 @@ import Testing
                 == WindowRect(originX: 10, originY: 590, width: 980, height: 200))
     }
 
+    @Test func stageManagerUsesSystemPreferencesAndDockSide() {
+        #expect(StageManagerLayout.layout(enabled: false, autoHide: false, dockOrientation: "bottom", rightToLeft: false) == nil)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: true, dockOrientation: "bottom", rightToLeft: false) == nil)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "left", rightToLeft: false) == .right)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "right", rightToLeft: true) == .left)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "bottom", rightToLeft: false) == .left)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: nil, rightToLeft: true) == .right)
+    }
+
     @Test func displayMovementPreservesSizeAndRelativeCenter() {
         let destination = WindowRect(originX: 1000, originY: 100, width: 800, height: 600)
         let moved = WindowGeometry.movedFrame(current, from: screen, to: destination, gap: 10)

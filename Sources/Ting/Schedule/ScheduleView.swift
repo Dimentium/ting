@@ -187,11 +187,11 @@ private struct ScheduleContent: View {
                         .padding(.horizontal, 20)
                     }
                     .scrollIndicators(.automatic)
-                    .padding(.horizontal, -20)
                     .coordinateSpace(name: ScheduleDayView.scrollSpace)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowFrames.viewportHeight = $0 }
                     // Refreshes and day rollover replace the first events: drop frames of rows that are gone.
                     .onChange(of: firstRowIDs) { rowFrames.keep(firstRowIDs) }
+                    .padding(.horizontal, -20)
                     // Minimal scroll, as in native lists: rows already in view stay where they are.
                     .onChange(of: selectedRowID) {
                         if let selectedRowID { proxy.scrollTo(scrollTarget(for: selectedRowID)) }

@@ -10,7 +10,7 @@ struct MicroAppFlowView: View {
     let onApprove: () -> Void
     var onSubmitAnswer: () -> Void = {}
     var onSubmitForm: () -> Void = {}
-    /// ⌘↩ copy in a choose list: copies the selected option's `copy` text.
+    /// ⌘↩ in a choose list whose selected option has `copy` text.
     var onCopyChoice: () -> Void = {}
     let onCopyAll: () -> Void
     let onDismiss: () -> Void
