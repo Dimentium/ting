@@ -144,8 +144,8 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `emojja` (`{"hotkey": null, "skinTone": "none"}`; `hotkey` opens Emojja, the emoji and symbols
   picker (both are in **Settings › Emojja**); `skinTone` is `none`, `light`, `medium-light`, `medium`, `medium-dark` or `dark` and applies
   to emoji that have skin tones),
-  `windowManagement` (`{"gap": 0, "shortcuts": []}`; `gap` is 0–64 points at display edges and
-  between adjacent tiles; each shortcut has a `command` and a `hotkey`, see
+  `windowManagement` (`{"gap": 0, "respectStageManager": false, "shortcuts": []}`; `gap` is 0–64 points
+  at display edges and between adjacent tiles; each shortcut has a `command` and a `hotkey`, see
   [Window management](#window-management)). The Clipbawd, Chatta and Emojja hotkeys cannot match either
   leader or another launcher hotkey. Clipbawd (while enabled), My Schedule, Chatta and Emojja are also searchable by name in launcha. My Schedule uses up/down to select events and Return to open a recognized meeting link found in the EventKit URL, location or notes; raw notes and event contents are not stored.
 - Approved micro-app templates can read `${clipboard[-1]}` (newest history entry), `${clipboard[-2]}`, etc. The snapshot is fixed at run start. Pass history to shell through `env:`; never interpolate it into code. Disabled/unavailable history, images, videos and missing entries fail explicitly. Files yield newline-separated paths. The headless runner has no session history.
@@ -392,6 +392,7 @@ The same commands can have direct global shortcuts, recorded in **Settings › W
 ```json
 "windowManagement": {
   "gap": 8,
+  "respectStageManager": true,
   "shortcuts": [
     { "command": "left-half", "hotkey": "option+cmd+left" },
     { "command": "right-half", "hotkey": "option+cmd+right" }
@@ -400,7 +401,17 @@ The same commands can have direct global shortcuts, recorded in **Settings › W
 ```
 
 Window commands act on the focused window and require Accessibility permission. `left-half` and
-`right-half` always use half the display. To cycle through 1/2, 2/3, and 1/3 widths anchored to one
+`right-half` always use half the usable width. **Respect Stage Manager** in **Settings › Windows › Layout**
+is off by default. When enabled, Ting leaves room at the screen edge for recent apps if Stage Manager
+is on and macOS is set to show them. That space is kept even when a window currently covers the
+strip, so the next window command can uncover it. The window gap applies to the remaining area.
+This setting does not change macOS preferences or affect `restore`.
+
+If an app refuses to shrink to its tile, Ting shifts the resulting window to keep it within the
+usable area when possible. If the window is too large even for that area, Ting keeps its left or
+top edge reachable on the affected axis.
+
+To cycle through 1/2, 2/3, and 1/3 widths anchored to one
 edge, bind `cycle-left-width` or `cycle-right-width`. Neither cycle command is bound by default.
 `center` keeps the current size. `restore` returns to the frame saved before Ting first moved that
 window in this app session. Previous/next display preserves size when it fits and keeps the relative position. Spaces

@@ -38,8 +38,12 @@ struct WindowSettingsView: View {
                 }
                 Text("The same gap is used at display edges and between adjacent tiles.")
                     .font(.caption).foregroundStyle(.secondary)
+                SettingsToggle("Respect Stage Manager",
+                               detail: "Leave room for recent apps when macOS is set to show them.",
+                               isOn: model.binding(\.windowManagement.respectStageManager))
+                    .toggleStyle(.checkbox)
             } header: { SettingsSectionTitle("Layout") }
-            .id("window-layout")
+            .id("windows")
 
             commandSection("Halves", commands: [.leftHalf, .rightHalf, .topHalf, .bottomHalf])
             commandSection("Quarters", commands: [.topLeftQuarter, .topRightQuarter,
