@@ -163,8 +163,11 @@ private struct ScheduleContent: View {
                             }
                         }
                         .padding(.vertical, 2)
+                        // Days keep their place; the scroller sits in the gutter at the card's edge.
+                        .padding(.horizontal, 20)
                     }
                     .scrollIndicators(.automatic)
+                    .padding(.horizontal, -20)
                     .onChange(of: selectedRowID) {
                         if let selectedRowID { proxy.scrollTo(selectedRowID, anchor: .center) }
                     }

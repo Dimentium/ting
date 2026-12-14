@@ -154,9 +154,11 @@ private struct ClipList: View {
                         .id(entry.id)
                     }
                 }
+                // Rows keep their place; the scroller sits in the gutter at the card's edge.
+                .padding(.horizontal, 12)
             }
             .scrollIndicators(CGFloat(results.count) * Self.rowHeight * scale > height ? .automatic : .never)
-            .padding(.horizontal, -8)
+            .padding(.horizontal, -20)
             .onChange(of: selectedID) {
                 if let selectedID { proxy.scrollTo(selectedID) }
             }
