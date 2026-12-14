@@ -71,7 +71,10 @@ struct MicroAppInteractionBody: View {
             if case .preview(let text, let style) = model.request {
                 SelectableText(text: MicroAppOutputRenderer.render(text, style: style, bodySize: textSize),
                                plainText: text, takesFocus: false,
-                               textWidth: CGFloat(MicroAppPanelLayout.textWidth(cardWidth: Double(cardWidth))))
+                               textWidth: CGFloat(MicroAppPanelLayout.textWidth(cardWidth: Double(cardWidth))),
+                               horizontalInset: 26)
+                    // Reaches the card's edges; the text keeps its place and the scroller sits in the gutter.
+                    .padding(.horizontal, -20)
                     .frame(height: 300).accessibilityLabel("Preview")
             } else if model.isChoice {
                 TextField("Filter options", text: $model.query)
@@ -79,16 +82,19 @@ struct MicroAppInteractionBody: View {
                     .focused($focused)
                     .accessibilityLabel("Filter options")
                 if model.showsDetails {
-                    HStack(alignment: .top, spacing: 14) {
-                        choiceList.frame(width: CGFloat(MicroAppPanelLayout.choiceDetailsListWidth))
+                    HStack(alignment: .top, spacing: 0) {
+                        // The list's scroller sits in the gap before the divider.
+                        choiceList(trailingGutter: 14).frame(width: CGFloat(MicroAppPanelLayout.choiceDetailsListWidth))
+                            .padding(.trailing, 14)
                         Rectangle().fill(Color.tingStroke.opacity(0.5)).frame(width: 0.75)
                         ChoiceDetails(text: model.selectedChoice?.value, size: textSize)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .padding(.leading, 14)
                             .id(model.selectedID)
                     }
                     .frame(height: 300)
                 } else {
-                    choiceList
+                    choiceList(trailingGutter: 20)
                 }
             } else if case .ask(_, _, let placeholder, let multiline, _) = model.request {
                 if multiline {
@@ -117,7 +123,9 @@ struct MicroAppInteractionBody: View {
         .onAppear { focused = true }
     }
 
-    private var choiceList: some View {
+    /// Reaches the card's left edge and `trailingGutter` to the right, with the rows inset as
+    /// before, so the scroller sits in the gutter rather than over the text.
+    private func choiceList(trailingGutter: CGFloat) -> some View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 4) {
@@ -152,7 +160,11 @@ struct MicroAppInteractionBody: View {
                         Text("No matching options").foregroundStyle(Color.tingMuted).padding(8)
                     }
                 }
+                .padding(.leading, 20)
+                .padding(.trailing, trailingGutter)
             }
+            .padding(.leading, -20)
+            .padding(.trailing, -trailingGutter)
             .frame(height: min(300, max(70, CGFloat(model.filteredChoices.count) * 54)))
             .onChange(of: model.selectedID) { _, id in
                 if let id { reader.scrollTo(id) }
@@ -174,7 +186,10 @@ private struct ChoiceDetails: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 8)
+                    .padding(.trailing, 20)
             }
+            // Reaches the card's right edge, so the scroller sits in the gutter, not over the text.
+            .padding(.trailing, -20)
             .accessibilityLabel("Preview")
         } else {
             Text("No preview").font(.caption).foregroundStyle(Color.tingMuted).padding(.top, 8)

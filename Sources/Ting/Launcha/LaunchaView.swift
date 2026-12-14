@@ -226,10 +226,12 @@ private struct ResultList: View {
                         .id(row.id)
                     }
                 }
+                // Rows keep their place; the scroller sits in the gutter at the card's edge.
+                .padding(.horizontal, 12)
             }
             .scrollIndicators(CGFloat(rows.count) * Self.rowHeight * scale > chrome.maxListHeight ? .automatic : .never)
             .frame(height: min(CGFloat(rows.count) * Self.rowHeight * scale, chrome.maxListHeight))
-            .padding(.horizontal, -8)
+            .padding(.horizontal, -20)
             .onChange(of: selection) {
                 // No animation: also right for Reduce Motion.
                 if rows.indices.contains(selection) { proxy.scrollTo(rows[selection].id) }

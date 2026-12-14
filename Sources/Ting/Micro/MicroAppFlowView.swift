@@ -415,18 +415,22 @@ struct SelectableText: NSViewRepresentable {
     var textWidth: CGFloat = SelectableText.defaultTextWidth
     /// A click on a link; `nil` leaves links dead.
     var onLink: ((URL) -> Void)?
+    /// Space beside the text on each side; the scroller sits in it.
+    var horizontalInset: CGFloat = 6
 
     /// The width the text gets inside the default card: the card minus its padding, the inset and the line padding.
     static let defaultTextWidth: CGFloat = CGFloat(MicroAppPanelLayout.textWidth(cardWidth: MicroAppPanelLayout.defaultCardWidth))
 
     init(text: NSAttributedString, plainText: String, takesFocus: Bool, followsEnd: Bool = false,
-         textWidth: CGFloat = SelectableText.defaultTextWidth, onLink: ((URL) -> Void)? = nil) {
+         textWidth: CGFloat = SelectableText.defaultTextWidth, onLink: ((URL) -> Void)? = nil,
+         horizontalInset: CGFloat = 6) {
         self.text = text
         self.plainText = plainText
         self.takesFocus = takesFocus
         self.followsEnd = followsEnd
         self.textWidth = textWidth
         self.onLink = onLink
+        self.horizontalInset = horizontalInset
     }
 
     init(text: String, monospaced: Bool, takesFocus: Bool) {
@@ -451,7 +455,7 @@ struct SelectableText: NSViewRepresentable {
         view.isSelectable = true
         view.isRichText = true
         view.drawsBackground = false
-        view.textContainerInset = NSSize(width: 6, height: 8)
+        view.textContainerInset = NSSize(width: horizontalInset, height: 8)
         view.isAutomaticLinkDetectionEnabled = false
         // Links keep the colours and underlines the renderer gave them (no blue on every file of a list).
         view.linkTextAttributes = [.cursor: NSCursor.pointingHand]
