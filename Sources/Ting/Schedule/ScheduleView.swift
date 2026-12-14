@@ -148,6 +148,10 @@ private struct ScheduleContent: View {
         return rowID
     }
 
+    private var firstRowIDs: Set<String> {
+        Set(shownDays.compactMap { day in day.events.first.map(day.rowID(for:)) })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             AvailabilityCard(availability: plan.availability, now: now)
@@ -181,6 +185,8 @@ private struct ScheduleContent: View {
                     .scrollIndicators(.automatic)
                     .coordinateSpace(name: ScheduleDayView.scrollSpace)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowFrames.viewportHeight = $0 }
+                    // Refreshes and day rollover replace the first events: drop frames of rows that are gone.
+                    .onChange(of: firstRowIDs) { rowFrames.keep(firstRowIDs) }
                     // Minimal scroll, as in native lists: rows already in view stay where they are.
                     .onChange(of: selectedRowID) {
                         if let selectedRowID { proxy.scrollTo(scrollTarget(for: selectedRowID)) }
@@ -202,6 +208,10 @@ private final class RowFrames {
     func isFullyVisible(_ rowID: String) -> Bool {
         guard let frame = frames[rowID] else { return false }
         return frame.minY >= -0.5 && frame.maxY <= viewportHeight + 0.5
+    }
+
+    func keep(_ rowIDs: Set<String>) {
+        frames = frames.filter { rowIDs.contains($0.key) }
     }
 }
 
@@ -276,25 +286,29 @@ private struct ScheduleDayView: View {
                 if rows.isEmpty {
                     Text("No events").scaledFont(size: 11).foregroundStyle(Color.tingMuted).padding(.leading, 94)
                 }
-                ForEach(rows.prefix(headCount)) { rowView($0) }
+                // The head ends with the day's first event, the only row whose frame is needed.
+                ForEach(rows.prefix(headCount)) { rowView($0, measured: true) }
             }
             .id(Self.headID(day))
-            ForEach(rows.dropFirst(headCount)) { rowView($0) }
+            ForEach(rows.dropFirst(headCount)) { rowView($0, measured: false) }
         }
     }
 
     @ViewBuilder
-    private func rowView(_ row: ScheduleDay.Row) -> some View {
+    private func rowView(_ row: ScheduleDay.Row, measured: Bool) -> some View {
         switch row {
         case .event(let event):
             let rowID = day.rowID(for: event)
-            let isFirst = event.id == day.events.first?.id
-            ScheduleEventRow(event: event, now: now, selected: rowID == selectedRowID,
-                             onSelect: { onSelect(rowID) }, onJoin: { onJoin(rowID) })
+            let eventRow = ScheduleEventRow(event: event, now: now, selected: rowID == selectedRowID,
+                                            onSelect: { onSelect(rowID) }, onJoin: { onJoin(rowID) })
                 .id(rowID)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.scrollSpace)) } action: { frame in
-                    if isFirst { onFirstRowFrame(rowID, frame) }
+            if measured {
+                eventRow.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.scrollSpace)) } action: {
+                    onFirstRowFrame(rowID, $0)
                 }
+            } else {
+                eventRow
+            }
         case .free(let slot): ScheduleFreeRow(slot: slot)
         }
     }
