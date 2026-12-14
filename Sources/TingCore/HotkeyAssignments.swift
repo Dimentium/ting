@@ -1,6 +1,6 @@
 /// Declaration order is the precedence used when reading a hand-written config.
 public enum LauncherHotkey: CaseIterable, Sendable {
-    case leader, alternateLeader, launcha, clipbawd, chatta, emojja
+    case leader, alternateLeader, launcha, clipbawd, chatta, emojja, schedule
 
     public func configured(in config: Config) -> Hotkey? {
         switch self {
@@ -10,6 +10,7 @@ public enum LauncherHotkey: CaseIterable, Sendable {
         case .clipbawd: config.clipbawd.activeHotkey
         case .chatta: config.chatta.hotkey
         case .emojja: config.emojja.hotkey
+        case .schedule: config.schedule.hotkey
         }
     }
 
@@ -20,6 +21,7 @@ public enum LauncherHotkey: CaseIterable, Sendable {
         case .clipbawd: "open clipbawd"
         case .chatta: "open chatta"
         case .emojja: "open emojja"
+        case .schedule: "open My Schedule"
         }
     }
 
@@ -34,6 +36,7 @@ public enum LauncherHotkey: CaseIterable, Sendable {
         case .clipbawd: "\(key.display) already opens clipbawd."
         case .chatta: "\(key.display) already opens chatta."
         case .emojja: "\(key.display) already opens emojja."
+        case .schedule: "\(key.display) already opens My Schedule."
         }
     }
 
@@ -45,6 +48,7 @@ public enum LauncherHotkey: CaseIterable, Sendable {
         case .clipbawd: conflict ? .clipbawdHotkeyConflict : .invalidClipbawdHotkey
         case .chatta: conflict ? .chattaHotkeyConflict : .invalidChattaHotkey
         case .emojja: conflict ? .emojjaHotkeyConflict : .invalidEmojjaHotkey
+        case .schedule: conflict ? .scheduleHotkeyConflict : .invalidScheduleHotkey
         }
     }
 }
