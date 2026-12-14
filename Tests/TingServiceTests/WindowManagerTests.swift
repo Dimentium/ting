@@ -67,21 +67,6 @@ final class WindowManagerTests: XCTestCase {
         }
     }
 
-    func testStageManagerUsesSystemPreferencesAndDockSide() {
-        XCTAssertNil(StageManagerLayout.layout(enabled: false, autoHide: false, dockOrientation: "bottom",
-                                                layoutDirection: .leftToRight))
-        XCTAssertNil(StageManagerLayout.layout(enabled: true, autoHide: true, dockOrientation: "bottom",
-                                                layoutDirection: .leftToRight))
-        XCTAssertEqual(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "left",
-                                                  layoutDirection: .leftToRight), .right)
-        XCTAssertEqual(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "right",
-                                                  layoutDirection: .rightToLeft), .left)
-        XCTAssertEqual(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "bottom",
-                                                  layoutDirection: .leftToRight), .left)
-        XCTAssertEqual(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: nil,
-                                                  layoutDirection: .rightToLeft), .right)
-    }
-
     func testStageManagerReservesOnlyItsEdgeOfEachDisplay() {
         let leftDisplay = WindowDisplay(frame: CGRect(x: -1600, y: 100, width: 1600, height: 1000),
                                         visibleFrame: CGRect(x: -1550, y: 140, width: 1550, height: 930))

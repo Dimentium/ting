@@ -90,7 +90,7 @@ struct WindowDisplay: Sendable {
 
     func reservingStageManager(_ layout: StageManagerLayout?) -> WindowDisplay {
         guard let layout else { return self }
-        return WindowDisplay(frame: frame, visibleFrame: layout.usableFrame(in: self))
+        return WindowDisplay(frame: frame, visibleFrame: layout.usableFrame(screen: frame, visible: visibleFrame))
     }
 }
 
