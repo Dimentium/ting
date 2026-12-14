@@ -394,6 +394,7 @@ with an `id` as `$TING_STEP_ID`, the login-shell variables, and the variables of
 | `headers` | Map of headers. |
 | `body` | Text sent as is, or a map or list sent as JSON: plain `true`, `false`, numbers and `null` keep their type, everything else is a string. |
 | `form` | Map sent as `application/x-www-form-urlencoded`. Not with `body`. |
+| `proxy` | `system` (default): the proxy settings of macOS, including a PAC file. `none`: straight to the server, like curl, for a proxy that refuses the request. |
 
 The output is the response body. A status outside 200–299 fails the step.
 
@@ -417,6 +418,7 @@ The output is the response body. A status outside 200–299 fails the step.
 | `base_url` | A compatible server, such as `http://localhost:11434/v1` (Ollama, LM Studio, OpenRouter). |
 | `temperature` | A number. Recent Claude models accept only the default; leave it out for them. |
 | `max_tokens` | A whole number; default 8192 for `anthropic`. An answer cut at this limit fails the step. |
+| `proxy` | `system` (default) or `none`, as in a [`url` step](#url). |
 | `effort` | `anthropic` only: `low`, `medium`, `high`, `xhigh` or `max`, with variables. Lower is faster and thinks less; default is the model's own. Older models reject it (Claude Sonnet 4.5, Haiku 4.5), and `xhigh` needs Claude Opus 4.7 or later. |
 
 The answer streams into the panel word by word.

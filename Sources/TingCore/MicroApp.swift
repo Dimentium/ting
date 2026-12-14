@@ -231,8 +231,8 @@ public enum MicroAppChecker {
     /// Keys of each step kind, besides the kind key and `stepCommonKeys`.
     public static let stepKeys: [MicroAppStep.Kind: [String]] = [
         .command: ["env"], .python: ["env"],
-        .url: ["method", "query", "headers", "body", "form"],
-        .ai: ["provider", "model", "key", "system", "base_url", "temperature", "max_tokens", "effort"],
+        .url: ["method", "query", "headers", "body", "form", "proxy"],
+        .ai: ["provider", "model", "key", "system", "base_url", "temperature", "max_tokens", "effort", "proxy"],
         .chatta: ["agent", "model", "effort", "system", "access", "cwd"],
         .preview: [], .lowkey: ["action", "label", "file", "field", "value", "as"], .text: [], .json: [], .open: ["app"], .notify: ["title"], .call: [], .keys: [], .paste: [],
         .choose: ["details"], .ask: ["default", "placeholder", "multiline", "required"],
@@ -1162,8 +1162,9 @@ public enum MicroAppChecker {
                     fail(e.value.line, "\(what): a \(m) request cannot have a `body` or `form`")
                 }
             }
+            let proxy = checkProxy(keys, what: what)
             guard issues.count == before, let url else { return nil }
-            return MicroAppStep.URLRequestStep(url: url, method: method, query: query, headers: headers, body: body)
+            return MicroAppStep.URLRequestStep(url: url, method: method, query: query, headers: headers, body: body, proxy: proxy)
         }
 
         mutating func checkAI(_ value: YAMLNode, keys: [String: YAMLEntry], what: String, line: Int, ctx: inout TemplateContext,
@@ -1205,9 +1206,17 @@ public enum MicroAppChecker {
                     fail(e.value.line, "`\(what).effort` must be one of: \(ChattaSettings.effortChoices.joined(separator: ", "))")
                 }
             }
+            let proxy = checkProxy(keys, what: what)
             guard issues.count == before, let prompt, let provider, let model else { return nil }
             return MicroAppStep.AIStep(prompt: prompt, provider: provider, model: model, key: key, system: system, baseURL: baseURL,
-                                       temperature: temperature, maxTokens: maxTokens, effort: effort)
+                                       temperature: temperature, maxTokens: maxTokens, effort: effort, proxy: proxy)
+        }
+
+        /// `proxy:` of a `url` or `ai` step; `system` when the step has none.
+        mutating func checkProxy(_ keys: [String: YAMLEntry], what: String) -> MicroAppStep.Proxy {
+            guard let e = keys["proxy"] else { return .system }
+            return oneOf(e.value, "\(what).proxy", MicroAppStep.Proxy.allCases.map(\.rawValue))
+                .flatMap(MicroAppStep.Proxy.init) ?? .system
         }
 
         mutating func checkChatta(_ value: YAMLNode, keys: [String: YAMLEntry], what: String, ctx: inout TemplateContext,
