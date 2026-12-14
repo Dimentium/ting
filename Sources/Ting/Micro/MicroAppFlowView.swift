@@ -10,6 +10,8 @@ struct MicroAppFlowView: View {
     let onApprove: () -> Void
     var onSubmitAnswer: () -> Void = {}
     var onSubmitForm: () -> Void = {}
+    /// ⌘↩ in a choose list whose selected option has `copy` text.
+    var onCopyChoice: () -> Void = {}
     let onCopyAll: () -> Void
     let onDismiss: () -> Void
     /// A click on a link of the output; the controller decides whether the link warning shows first.
@@ -46,9 +48,10 @@ struct MicroAppFlowView: View {
                     let cardWidth = model.isPreview || model.showsDetails
                         ? session.effectiveCardWidth : CGFloat(MicroAppPanelLayout.defaultCardWidth)
                     let continueHint = model.isChoice || !model.multiline ? "↩ continue" : "⌘↩ continue"
+                    let copyHint = model.isChoice && model.selectedChoice?.copy != nil ? ["⌘↩ copy"] : []
                     Card(title: app.shownName, showHeader: session.showHeader, width: cardWidth,
-                         footer: [continueHint, "esc cancel"],
-                         footerActions: [continueHint: onSubmitAnswer, "esc cancel": onDismiss]) {
+                         footer: [continueHint] + copyHint + ["esc cancel"],
+                         footerActions: [continueHint: onSubmitAnswer, "⌘↩ copy": onCopyChoice, "esc cancel": onDismiss]) {
                         MicroAppInteractionBody(model: model, textSize: session.resultTextSize, cardWidth: cardWidth,
                                                 onSubmit: onSubmitAnswer)
                     }

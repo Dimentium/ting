@@ -124,7 +124,7 @@ final class MicroAppFlowController: NSObject {
     var clipboardSnapshot: (() -> [String?]?)?
     private var runner: MicroAppRunner
     /// The clipboard: stdin of `input: clipboard` and the `clipboard` target.
-    private let pasteboard: NSPasteboard
+    let pasteboard: NSPasteboard
     /// Reads the `context` of a micro-app.
     private let contextReader: MicroAppContextReading
     /// Sends `keys`, `paste` and the `app` output to the app where the micro-app started.
@@ -397,6 +397,18 @@ final class MicroAppFlowController: NSObject {
         continuation.resume(returning: answer)
     }
 
+    /// ⌘↩ in a choose list: copies the selected option's `copy` text and stops the run, like Esc.
+    /// false when the option has none, so ⌘↩ continues as ↩ does.
+    @discardableResult
+    func copyChoice() -> Bool {
+        guard case .interaction = session.state, let text = session.interaction?.selectedChoice?.copy else { return false }
+        close()
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        onToast?("Copied")
+        return true
+    }
+
     /// A `keys` or `paste` step: the panel goes away until the result, so the keys reach the app.
     private func deliver(_ action: MicroAppKeyboardAction, to target: MicroAppTarget?, generation current: Int) async throws {
         guard generation == current else { throw CancellationError() }
@@ -468,7 +480,9 @@ final class MicroAppFlowController: NSObject {
             approve()
         case (.form, .enter):
             submitForm()
-        case (.interaction, .enter), (.interaction, .commandEnter):
+        case (.interaction, .commandEnter):
+            if !copyChoice() { submitAnswer() }
+        case (.interaction, .enter):
             submitAnswer()
         case (.interaction, .up):
             session.interaction?.move(-1)
@@ -643,6 +657,7 @@ final class MicroAppFlowController: NSObject {
                                     onApprove: { [weak self] in self?.approve() },
                                     onSubmitAnswer: { [weak self] in self?.submitAnswer() },
                                     onSubmitForm: { [weak self] in self?.submitForm() },
+                                    onCopyChoice: { [weak self] in self?.copyChoice() },
                                     onCopyAll: { [weak self] in
                                         guard let self, case .result(let content) = self.session.state else { return }
                                         self.copyAll(content)

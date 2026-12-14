@@ -81,6 +81,12 @@ final class MicroAppInteractionTests: XCTestCase {
         }
     }
 
+    func testChoicesReadAnOptionalCopyText() throws {
+        let choices = try MicroAppInteraction.choices(from: #"[{"title": "Docs", "value": "v", "copy": "https://example.com"}, {"title": "Plain", "value": "p"}]"#)
+        XCTAssertEqual(choices.map(\.copy), ["https://example.com", nil])
+        XCTAssertThrowsError(try MicroAppInteraction.choices(from: #"[{"title": "Docs", "value": "v", "copy": 1}]"#))
+    }
+
     func testFilterChoicesRanksTitleMatchesAboveSubtitleMatches() {
         let choices = [
             MicroAppInteraction.Choice(id: 0, title: "missy:remote",
