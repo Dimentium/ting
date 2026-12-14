@@ -380,8 +380,12 @@ left-half, right-half, top-half, bottom-half
 top-left-quarter, top-right-quarter, bottom-left-quarter, bottom-right-quarter
 first-third, center-third, last-third, cycle-thirds
 smaller-width, larger-width, cycle-left-width, cycle-right-width
-maximize, center, restore, previous-display, next-display
+maximize, maximize-height, maximize-width, center, restore, previous-display, next-display
 ```
+
+`maximize-height` fills the height of the display and keeps the window's width
+and horizontal position. `maximize-width` fills the width and keeps the height
+and vertical position.
 
 The same commands can have direct global shortcuts, recorded in **Settings › Windows**:
 

@@ -19,6 +19,8 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
     case smallerWidth = "smaller-width"
     case largerWidth = "larger-width"
     case maximize
+    case maximizeHeight = "maximize-height"
+    case maximizeWidth = "maximize-width"
     case center
     case restore
     case previousDisplay = "previous-display"
@@ -45,6 +47,8 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
         case .smallerWidth: "Smaller Width"
         case .largerWidth: "Larger Width"
         case .maximize: "Maximize"
+        case .maximizeHeight: "Maximize Height"
+        case .maximizeWidth: "Maximize Width"
         case .center: "Center"
         case .restore: "Restore"
         case .previousDisplay: "Previous Display"
@@ -64,6 +68,8 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
         case .smallerWidth: "30 points narrower; a window at a screen edge stays at that edge. Height stays."
         case .largerWidth: "30 points wider; a window at a screen edge stays at that edge. Height stays."
         case .maximize: "Fill the usable area of the current display."
+        case .maximizeHeight: "Fill the height of the current display and keep the width."
+        case .maximizeWidth: "Fill the width of the current display and keep the height."
         case .center: "Keep the current size and center the window."
         case .restore: "Return to the frame before Ting first moved this window."
         case .previousDisplay, .nextDisplay: "Move to another display and keep the relative position."
@@ -262,6 +268,14 @@ public enum WindowGeometry {
         case .smallerWidth: return resizedWidth(current, by: -widthStep, in: available)
         case .largerWidth: return resizedWidth(current, by: widthStep, in: available)
         case .maximize: return available
+        case .maximizeHeight:
+            let width = min(max(1, current.width), available.width)
+            return WindowRect(originX: min(max(current.originX, available.minX), available.maxX - width),
+                              originY: available.minY, width: width, height: available.height)
+        case .maximizeWidth:
+            let height = min(max(1, current.height), available.height)
+            return WindowRect(originX: available.minX, originY: min(max(current.originY, available.minY), available.maxY - height),
+                              width: available.width, height: height)
         case .center:
             let width = min(max(1, current.width), available.width)
             let height = min(max(1, current.height), available.height)
