@@ -38,8 +38,6 @@ final class LaunchaPanel: BobukPanel {
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600), kind: .launcher)
-        // The card draws its own SwiftUI shadow.
-        hasShadow = false
         onCommandKey = { [unowned self] event, command in self.handleCommand(event, command) }
     }
 
