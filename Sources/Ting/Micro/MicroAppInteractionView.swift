@@ -65,7 +65,9 @@ struct MicroAppInteractionBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(model.request.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
+            if !model.request.prompt.isEmpty {
+                Text(model.request.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
+            }
             if case .preview(let text, let style) = model.request {
                 SelectableText(text: MicroAppOutputRenderer.render(text, style: style, bodySize: textSize),
                                plainText: text, takesFocus: false,

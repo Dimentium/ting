@@ -1049,7 +1049,8 @@ public enum MicroAppChecker {
                 action = template(value, k, oneLine: false, ctx: &ctx, usage: &usage).map { .paste($0) }
             case .choose:
                 let details = keys["details"].flatMap { bool($0.value, "\(what).details") } ?? false
-                action = template(value, k, ctx: &ctx, usage: &usage).map { .choose($0, details: details) }
+                // An empty prompt (`choose: ""`) shows the list without a heading.
+                action = template(value, k, nonEmpty: false, ctx: &ctx, usage: &usage).map { .choose($0, details: details) }
             case .ask:
                 let prompt = template(value, k, ctx: &ctx, usage: &usage)
                 let initial = keys["default"].flatMap {

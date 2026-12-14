@@ -318,7 +318,8 @@ output:
 | `multiline` | `false` by default: Return continues. With `true`, Return inserts a line break and Command-Return continues. |
 | `required` | `true` by default: an empty or whitespace-only answer cannot continue. With `false`, an empty answer is allowed. |
 
-`choose` is the prompt, with variables. Its input is either one option per
+`choose` is the prompt, with variables; `choose: ""` shows the list without a
+heading. Its input is either one option per
 nonempty line or a JSON array. Line values are preserved, including spaces;
 blank lines are ignored. JSON accepts strings or objects:
 
