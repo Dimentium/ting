@@ -12,78 +12,82 @@ params:
     prompt: Event title
   - name: start
     type: text
-    required: true
-    default_from: local-now
-    prompt: Start in selected zone (YYYY-MM-DD HH:MM)
-  - name: timezone
-    type: time-zone
-    required: true
-    prompt: Time zone
+    required: false
+    default: ""
+    prompt: Start (YYYY-MM-DD HH:MM, empty = now)
   - name: duration
     type: text
-    required: true
+    required: false
     default: "30"
     prompt: Duration in minutes
 steps:
   - python: |
       import json, os, re, sys
       from datetime import datetime, timedelta, timezone
-      from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+      # Times are in the Mac's current time zone (the system localtime).
+      def local(instant):
+          return instant.astimezone()
+
+      errors = []
       title = os.environ["TING_TITLE"].strip()
       if not title or any(ord(char) < 32 or ord(char) == 127 for char in title):
-          sys.exit("Enter a nonempty, single-line event title.")
+          errors.append("Title: enter a nonempty, single-line event title.")
 
       start = os.environ["TING_START"].strip()
-      date_pattern = r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}"
-      if not re.fullmatch(date_pattern, start):
-          sys.exit("Enter the local start as YYYY-MM-DD HH:MM (24-hour time).")
-      try:
-          wall = datetime.fromisoformat(start)
-      except ValueError:
-          sys.exit("Enter a valid calendar date and time.")
+      start_utc = None
+      if not start:
+          start_utc = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+      elif not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}", start):
+          errors.append("Start: enter YYYY-MM-DD HH:MM (24-hour time), or leave it empty for now.")
+      else:
+          try:
+              wall = datetime.fromisoformat(start)
+          except ValueError:
+              errors.append("Start: enter a valid calendar date and time.")
+          else:
+              try:
+                  candidates = set()
+                  for fold in (0, 1):
+                      instant = wall.replace(fold=fold).astimezone().astimezone(timezone.utc)
+                      if local(instant).replace(tzinfo=None) == wall:
+                          candidates.add(instant)
+              except (OverflowError, OSError, ValueError):
+                  candidates = None
+              if candidates is None:
+                  errors.append("Start: the time is outside the supported date range.")
+              elif not candidates:
+                  errors.append("Start: that local time is skipped by a clock change. Choose another time.")
+              elif len(candidates) != 1:
+                  errors.append("Start: that local time occurs twice because of a clock change. Choose another time.")
+              else:
+                  start_utc = candidates.pop()
 
-      duration = os.environ["TING_DURATION"].strip()
+      duration = os.environ["TING_DURATION"].strip() or "30"
       minutes = int(duration) if re.fullmatch(r"[0-9]{1,4}", duration) else 0
       if not 1 <= minutes <= 1440:
-          sys.exit("Enter a whole-minute duration between 1 and 1440.")
+          errors.append("Duration: enter a whole-minute duration between 1 and 1440.")
 
-      zone_name = os.environ["TING_TIMEZONE"]
-      try:
-          zone = ZoneInfo(zone_name)
-      except (ZoneInfoNotFoundError, ValueError):
-          sys.exit("Could not load the selected time zone's rules.")
+      if errors:
+          sys.exit("\n".join(errors))
 
       try:
-          candidates = set()
-          for fold in (0, 1):
-              local = wall.replace(tzinfo=zone, fold=fold)
-              instant = local.astimezone(timezone.utc)
-              if instant.astimezone(zone).replace(tzinfo=None) == wall:
-                  candidates.add(instant)
-          if not candidates:
-              sys.exit("That local time is skipped. Choose another time.")
-          if len(candidates) != 1:
-              sys.exit("That local time occurs twice. Choose another time.")
-          start_utc = candidates.pop()
           end_utc = start_utc + timedelta(minutes=minutes)
 
           def local_label(instant):
-              local = instant.astimezone(zone)
-              wall_time = local.replace(tzinfo=None)
-              label = wall_time.isoformat(sep=" ", timespec="minutes")
-              return f"{label} ({local.tzname()}, UTC{local:%z})"
+              when = local(instant)
+              label = when.replace(tzinfo=None).isoformat(sep=" ", timespec="minutes")
+              return f"{label} ({when.tzname()}, UTC{when:%z})"
 
           review = "\n".join([
               title, "",
-              f"Time zone: {zone_name}",
               f"Start: {local_label(start_utc)}",
               f"End:   {local_label(end_utc)}",
               f"Duration: {minutes} min", "",
               "Continue opens Apple Calendar. Import there to save the event.",
           ])
-      except OverflowError:
-          sys.exit("The start or end is outside the supported date range.")
+      except (OverflowError, OSError, ValueError):
+          sys.exit("Start: the start or end is outside the supported date range.")
 
       def ics_time(instant):
           value = instant.isoformat(timespec="seconds")[:-6]
