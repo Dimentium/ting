@@ -24,7 +24,7 @@ public enum Contributors {
                     contributions: "launcha files, folder access, iCloud Drive, ignored files, System Settings panes, micro-app hotkeys, AI effort, Emojja, terminal output, clickable footer hints, the My Schedule hotkey"),
         Contributor(name: "Андрей", login: "lost-illusion",
                     contributions: "Clipboard history (Clipbawd), the launcha converter, links in micro-app results"),
-        Contributor(name: "Serhiy Zabolotnyy", login: "Disconnecter", contributions: "Window management, My Schedule, Micro-app Gallery"),
+        Contributor(name: "Serhiy Zabolotnyy", login: "Disconnecter", contributions: "Window management, My Schedule, Micro-app Gallery, Calendar capture"),
         Contributor(name: "Aleksei Gurianov", login: "Guria", contributions: "Reopening windows of running apps"),
         Contributor(name: "Igor Kozlov", login: "i-kozlov", contributions: "Clipbawd image file previews, agterm window sizes"),
         Contributor(name: "Taras Martyniuk", login: "taras-mrtn", contributions: "⌘, opens Settings from the launchers"),
