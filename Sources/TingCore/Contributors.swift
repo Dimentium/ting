@@ -35,5 +35,6 @@ public enum Contributors {
         Contributor(name: "Alex", login: "dreamw0rk", contributions: "Custom meeting servers and TrueConf"),
         Contributor(name: "lmn451", login: "lmn451", contributions: "Respect Stage Manager, Toggle macOS Theme"),
         Contributor(name: "Slava Mednikov", login: "GektorGrom", contributions: "Symlinked config files"),
+        Contributor(name: "Oleh Lomaka", login: "olomix", contributions: "Two-thirds window commands"),
     ]
 }

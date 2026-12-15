@@ -13,6 +13,9 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
     case firstThird = "first-third"
     case centerThird = "center-third"
     case lastThird = "last-third"
+    case firstTwoThirds = "first-two-thirds"
+    case centerTwoThirds = "center-two-thirds"
+    case lastTwoThirds = "last-two-thirds"
     case cycleThirds = "cycle-thirds"
     case cycleLeftWidth = "cycle-left-width"
     case cycleRightWidth = "cycle-right-width"
@@ -41,6 +44,9 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
         case .firstThird: "First Third"
         case .centerThird: "Center Third"
         case .lastThird: "Last Third"
+        case .firstTwoThirds: "First Two Thirds"
+        case .centerTwoThirds: "Center Two Thirds"
+        case .lastTwoThirds: "Last Two Thirds"
         case .cycleThirds: "Cycle Thirds"
         case .cycleLeftWidth: "Cycle Left Width"
         case .cycleRightWidth: "Cycle Right Width"
@@ -62,6 +68,7 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
         case .topLeftQuarter, .topRightQuarter, .bottomLeftQuarter, .bottomRightQuarter:
             "Fill one quarter of the current display."
         case .firstThird, .centerThird, .lastThird: "Fill one third of the current display."
+        case .firstTwoThirds, .centerTwoThirds, .lastTwoThirds: "Fill two thirds of the current display."
         case .cycleThirds: "Each press moves to the next third: first, center, last, then first again."
         case .cycleLeftWidth: "Cycle through 1/2, 2/3, and 1/3, anchored to the left edge."
         case .cycleRightWidth: "Cycle through 1/2, 2/3, and 1/3, anchored to the right edge."
@@ -259,6 +266,12 @@ public enum WindowGeometry {
         case .firstThird: return three[0]
         case .centerThird: return three[1]
         case .lastThird: return three[2]
+        case .firstTwoThirds: return union(three[0], three[1])
+        case .centerTwoThirds:
+            let width = union(three[0], three[1]).width
+            return WindowRect(originX: available.midX - width / 2, originY: available.minY,
+                              width: width, height: available.height)
+        case .lastTwoThirds: return union(three[1], three[2])
         case .cycleThirds:
             // Only the column counts: an app may keep another height, or a minimum width wider than
             // the third (agterm keeps 640 pt), so any width from one third up to two still counts.

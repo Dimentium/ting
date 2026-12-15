@@ -30,6 +30,17 @@ import Testing
         ])
     }
 
+    @Test func twoThirdsShareOneWidthAndHonorTheGap() {
+        let frames = [WindowCommand.firstTwoThirds, .centerTwoThirds, .lastTwoThirds].compactMap {
+            WindowGeometry.frame(for: $0, current: current, visibleFrame: screen, gap: 10)
+        }
+        #expect(frames == [
+            WindowRect(originX: 10, originY: 10, width: 650, height: 780),
+            WindowRect(originX: 175, originY: 10, width: 650, height: 780),
+            WindowRect(originX: 340, originY: 10, width: 650, height: 780),
+        ])
+    }
+
     @Test(arguments: [WindowCommand.leftHalf, .rightHalf])
     func repeatingSideHalfKeepsTheSameFrame(_ command: WindowCommand) throws {
         let half = try #require(WindowGeometry.frame(for: command, current: current, visibleFrame: screen, gap: 10))
@@ -198,6 +209,7 @@ import Testing
     @Test(arguments: [WindowCommand.leftHalf, .rightHalf, .topHalf, .bottomHalf,
                       .topLeftQuarter, .topRightQuarter, .bottomLeftQuarter, .bottomRightQuarter,
                       .firstThird, .centerThird, .lastThird, .cycleThirds,
+                      .firstTwoThirds, .centerTwoThirds, .lastTwoThirds,
                       .smallerWidth, .largerWidth, .cycleLeftWidth, .cycleRightWidth, .center, .maximize])
     func appMinimumSizeCannotPushAWindowOutOfTheUsableFrame(_ command: WindowCommand) throws {
         // Secondary display with Stage Manager on its right, and a gap on all four edges.
