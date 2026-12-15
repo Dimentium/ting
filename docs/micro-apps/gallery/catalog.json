@@ -72,6 +72,15 @@
       "requirements": "macOS osascript and Automation permission to control System Events.",
       "minimumTingVersion": "0.7.29",
       "sha256": "891cdb40a8bd005c2ac7a1ff8498acab12eb8128f7dea9e300c0604083b3b7db"
+    },
+    {
+      "id": "calendar-capture",
+      "title": "Calendar capture",
+      "description": "Review a one-off event and open it in Apple Calendar to import.",
+      "dataAccess": "Uses the event details you enter and the Mac's local time zone. After review, writes a private temporary .ics file and opens it in Apple Calendar. Ting makes no network requests and does not read or write your calendars.",
+      "requirements": "Python 3.9+ (Xcode Command Line Tools for /usr/bin/python3) and Apple Calendar. No Calendar permission for Ting.",
+      "minimumTingVersion": "0.7.32",
+      "sha256": "2f11a34bb0513fc7d46dcc65efeb3b80c0e21bfd5a860ff56132ef32afc40f94"
     }
   ]
 }

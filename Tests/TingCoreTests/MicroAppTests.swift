@@ -439,8 +439,14 @@ output:
         ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: choice\n    required: true\n    choices: []\ninput: none\ncommand: echo $TING_X\noutput:\n  to: [panel]\n", 7, "`choices` must not be empty"),
         ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: text\n    required: true\n    remember: true\ninput: none\ncommand: echo $TING_X\noutput:\n  to: [panel]\n", 7, "unknown key `remember` in params[0]"),
         ("format: ting.microapp/2\ndescription: d\nremember: 1\ninput: none\ncommand: x\noutput:\n  to: [panel]\n", 3, "`remember` must be `true` or `false`"),
-        ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: text\n    required: true\n    default: y\ninput: none\ncommand: echo $TING_X\noutput:\n  to: [panel]\n", 7, "a required param cannot have a `default`"),
-        ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: choice\n    required: true\n    default: a\n    choices: [a, b]\ninput: none\ncommand: echo $TING_X\noutput:\n  to: [panel]\n", 7, "a required param cannot have a `default`"),
+        ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: text\n    required: true\n    default: ''\n"
+         + "input: none\ncommand: echo $TING_X\noutput:\n  to: [panel]\n", 7, "a required param cannot have an empty `default`"),
+        ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: choice\n    required: true\n    default_from: local-now\n"
+         + "    choices: [a, b]\ninput: none\ncommand: echo $TING_X\noutput:\n  to: [panel]\n",
+         7, "`default_from` requires `type: text` and replaces `default`"),
+        ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: text\n    required: true\n    default: x\n"
+         + "    default_from: local-now\ninput: none\ncommand: echo $TING_X\noutput:\n  to: [panel]\n",
+         8, "`default_from` requires `type: text` and replaces `default`"),
         ("format: ting.microapp/2\ndescription: d\nparams:\n  - name: x\n    type: text\n    required: true\ninput: none\ncommand: echo hi\noutput:\n  to: [panel]\n", 4, "param `x` is never used"),
         ("format: ting.microapp/2\ndescription: d\nparams: x\ninput: none\ncommand: echo hi\noutput:\n  to: [panel]\n", 3, "`params` must be a list"),
         ("format: ting.microapp/2\ndescription: d\nparams:\n  - x\ninput: none\ncommand: echo hi\noutput:\n  to: [panel]\n", 4, "`params[0]` must be a map"),

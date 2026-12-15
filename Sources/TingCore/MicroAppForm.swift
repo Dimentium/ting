@@ -76,10 +76,7 @@ public struct MicroAppForm: Equatable, Sendable {
         }
 
         public var isOptional: Bool { !param.required }
-        public var choices: [String]? {
-            if case .choice(let options) = param.kind { return options }
-            return nil
-        }
+        public var choices: [String]? { param.choices() }
     }
 
     public var fields: [Field]
@@ -93,15 +90,16 @@ public struct MicroAppForm: Equatable, Sendable {
 
     /// The start value of one parameter:
     /// - a remembered value, when it is still valid (a choice value must still be one of the choices);
-    /// - else the default of an optional parameter;
+    /// - else the parameter's default, if it has one;
     /// - else the first option of a required choice;
     /// - else the empty text.
-    public static func startValue(of param: MicroApp.Param, remembered: String?) -> (value: String, isRemembered: Bool) {
-        let choices: [String]? = if case .choice(let options) = param.kind { options } else { nil }
+    public static func startValue(of param: MicroApp.Param, remembered: String?, now: Date = Date(),
+                                  timeZone: TimeZone = .current) -> (value: String, isRemembered: Bool) {
+        let choices = param.choices(timeZone: timeZone)
         if let remembered, choices.map({ $0.contains(remembered) }) ?? true {
             return (remembered, true)
         }
-        if let defaultValue = param.defaultValue, choices.map({ $0.contains(defaultValue) }) ?? true {
+        if let defaultValue = param.resolvedDefault(now: now, timeZone: timeZone), choices.map({ $0.contains(defaultValue) }) ?? true {
             return (defaultValue, false)
         }
         return (choices?.first ?? "", false)
@@ -110,14 +108,17 @@ public struct MicroAppForm: Equatable, Sendable {
     /// The form at the start of `app`. Values of parameters that are no longer declared are ignored;
     /// `remember: false` always gives the clean form. The optional part starts open when every
     /// parameter is optional, or when a remembered optional value differs from its default.
-    public static func start(_ app: MicroApp, remembered: MicroAppRememberedValues) -> MicroAppForm {
+    public static func start(_ app: MicroApp, remembered: MicroAppRememberedValues, now: Date = Date(),
+                             timeZone: TimeZone = .current) -> MicroAppForm {
         let memory = remembered.values(for: app)
         let fields = app.params.map { param in
-            let start = startValue(of: param, remembered: memory[param.name])
+            let start = startValue(of: param, remembered: memory[param.name], now: now, timeZone: timeZone)
             return Field(param: param, value: start.value, isRemembered: start.isRemembered)
         }
         let allOptional = !fields.isEmpty && fields.allSatisfy(\.isOptional)
-        let changedOptional = fields.contains { $0.isOptional && $0.isRemembered && $0.value != $0.param.defaultValue }
+        let changedOptional = fields.contains {
+            $0.isOptional && $0.isRemembered && $0.value != $0.param.resolvedDefault(now: now, timeZone: timeZone)
+        }
         return MicroAppForm(fields: fields, optionalOpen: allOptional || changedOptional)
     }
 
