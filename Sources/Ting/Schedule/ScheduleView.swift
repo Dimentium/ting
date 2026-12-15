@@ -15,7 +15,6 @@ struct ScheduleView: View {
         ScheduleCard(model: model, onRefresh: onRefresh, onRequestAccess: onRequestAccess,
                      onOpenPrivacy: onOpenPrivacy, onSelect: onSelect, onJoin: onJoin,
                      onOpenSettings: onOpenSettings)
-            .padding(.top, 8)
             .tingPanelTextScale()
     }
 }
@@ -65,12 +64,12 @@ private struct ScheduleCard: View {
         .padding(.horizontal, 20)
         .padding(.top, model.showHeader ? 20 : 18)
         .padding(.bottom, 16)
-        .frame(width: min((SchedulePanel.width - 40) * scale, model.maxCardWidth))
+        // The panel sets the width on open and while it is dragged; offscreen renders use the narrowest one.
+        .frame(width: model.maxCardWidth.isFinite ? model.maxCardWidth : SchedulePanelSize.minimumWidth(textScale: scale))
         .pickerPanel(palette: TingPickerStyle.palette)
         .background {
             RoundedRectangle(cornerRadius: PickerMetrics.panelRadius, style: .continuous)
                 .fill(Color.tingPanel)
-                .windowShadowFollowsSize()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("My Schedule")
