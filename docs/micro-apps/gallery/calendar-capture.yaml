@@ -22,12 +22,12 @@ params:
     prompt: Duration in minutes
 steps:
   - python: |
-      import json, os, re, sys
-      from datetime import datetime, timedelta, timezone
+      import calendar, json, os, re, sys, time
+      from datetime import datetime
 
-      # Times are in the Mac's current time zone (the system localtime).
-      def local(instant):
-          return instant.astimezone()
+      # Times are in the Mac's current zone: the system localtime of the time module.
+      def wall_of(seconds):
+          return tuple(time.localtime(seconds)[:5])
 
       errors = []
       title = os.environ["TING_TITLE"].strip()
@@ -37,21 +37,21 @@ steps:
       start = os.environ["TING_START"].strip()
       start_utc = None
       if not start:
-          start_utc = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+          start_utc = int(time.time()) // 60 * 60
       elif not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}", start):
           errors.append("Start: enter YYYY-MM-DD HH:MM (24-hour time), or leave it empty for now.")
       else:
           try:
-              wall = datetime.fromisoformat(start)
+              wall = datetime.strptime(start, "%Y-%m-%d %H:%M").timetuple()[:5]
           except ValueError:
               errors.append("Start: enter a valid calendar date and time.")
           else:
               try:
-                  candidates = set()
-                  for fold in (0, 1):
-                      instant = wall.replace(fold=fold).astimezone().astimezone(timezone.utc)
-                      if local(instant).replace(tzinfo=None) == wall:
-                          candidates.add(instant)
+                  # Every UTC offset in use within a day of the wall time; a wall time that
+                  # maps back to itself under none is skipped, under two occurs twice.
+                  naive = calendar.timegm(wall + (0, 0, 0, 0))
+                  offsets = {time.localtime(naive + hours * 3600).tm_gmtoff for hours in range(-26, 27, 2)}
+                  candidates = {naive - offset for offset in offsets if wall_of(naive - offset) == wall}
               except (OverflowError, OSError, ValueError):
                   candidates = None
               if candidates is None:
@@ -71,14 +71,23 @@ steps:
       if errors:
           sys.exit("\n".join(errors))
 
+      end_utc = start_utc + minutes * 60
+
+      def local_label(seconds):
+          local = time.localtime(seconds)
+          offset = local.tm_gmtoff
+          sign = "-" if offset < 0 else "+"
+          hours, rest = divmod(abs(offset) // 60, 60)
+          label = "%04d-%02d-%02d %02d:%02d" % tuple(local[:5])
+          return f"{label} ({local.tm_zone}, UTC{sign}{hours:02d}{rest:02d})"
+
+      def ics_time(seconds):
+          utc = time.gmtime(seconds)
+          if not 1 <= utc.tm_year <= 9999:
+              raise OverflowError
+          return "%04d%02d%02dT%02d%02d%02dZ" % tuple(utc[:6])
+
       try:
-          end_utc = start_utc + timedelta(minutes=minutes)
-
-          def local_label(instant):
-              when = local(instant)
-              label = when.replace(tzinfo=None).isoformat(sep=" ", timespec="minutes")
-              return f"{label} ({when.tzname()}, UTC{when:%z})"
-
           review = "\n".join([
               title, "",
               f"Start: {local_label(start_utc)}",
@@ -86,21 +95,15 @@ steps:
               f"Duration: {minutes} min", "",
               "Continue opens Apple Calendar. Import there to save the event.",
           ])
+          draft = {"title": title, "start": ics_time(start_utc), "end": ics_time(end_utc), "review": review}
       except (OverflowError, OSError, ValueError):
           sys.exit("Start: the start or end is outside the supported date range.")
-
-      def ics_time(instant):
-          value = instant.isoformat(timespec="seconds")[:-6]
-          return value.replace("-", "").replace(":", "") + "Z"
-
-      print(json.dumps({"title": title, "start": ics_time(start_utc),
-                        "end": ics_time(end_utc), "review": review}))
+      print(json.dumps(draft))
     id: draft
   - json: review
   - preview: text
   - python: |
       import json, os, re, shutil, stat, sys, tempfile, time, uuid
-      from datetime import datetime, timezone
       from pathlib import Path
 
       draft = json.load(sys.stdin)
@@ -122,7 +125,7 @@ steps:
           "BEGIN:VCALENDAR", "VERSION:2.0",
           "PRODID:-//io.bobuk.ting//Calendar Capture//EN",
           "BEGIN:VEVENT", f"UID:{uuid.uuid4()}@io.bobuk.ting",
-          datetime.now(timezone.utc).strftime("DTSTAMP:%Y%m%dT%H%M%SZ"),
+          time.strftime("DTSTAMP:%Y%m%dT%H%M%SZ", time.gmtime()),
           "DTSTART:" + draft["start"], "DTEND:" + draft["end"],
           "SUMMARY:" + title, "END:VEVENT", "END:VCALENDAR",
       ]

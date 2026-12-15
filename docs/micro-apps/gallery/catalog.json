@@ -78,9 +78,9 @@
       "title": "Calendar capture",
       "description": "Review a one-off event and open it in Apple Calendar to import.",
       "dataAccess": "Uses the event details you enter and the Mac's current time zone. After review, writes a private temporary .ics file and opens it in Apple Calendar. Ting makes no network requests and does not read or write your calendars.",
-      "requirements": "Python 3.7+ (the Xcode Command Line Tools provide /usr/bin/python3) and Apple Calendar. No Calendar permission for Ting.",
+      "requirements": "Python 3.6+ (the Xcode Command Line Tools provide /usr/bin/python3) and Apple Calendar. No Calendar permission for Ting.",
       "minimumTingVersion": "0.7.33",
-      "sha256": "927fbc66e1d440073c52dd5940c26ab38e972ebad26fa0f7ec8d17767734f62a"
+      "sha256": "615a5b96ab2cf9b95d698410ab51476b5197b5e837c6e8f1678a9d5e1a102bda"
     }
   ]
 }
