@@ -379,6 +379,7 @@ A binding can use one of these `window` values:
 left-half, right-half, top-half, bottom-half
 top-left-quarter, top-right-quarter, bottom-left-quarter, bottom-right-quarter
 first-third, center-third, last-third, cycle-thirds
+first-two-thirds, center-two-thirds, last-two-thirds
 smaller-width, larger-width, cycle-left-width, cycle-right-width
 maximize, maximize-height, maximize-width, center, restore, previous-display, next-display
 ```
@@ -386,6 +387,9 @@ maximize, maximize-height, maximize-width, center, restore, previous-display, ne
 `maximize-height` fills the height of the display and keeps the window's width
 and horizontal position. `maximize-width` fills the width and keeps the height
 and vertical position.
+
+`first-two-thirds` and `last-two-thirds` fill two thirds of the display from the
+left or right edge. `center-two-thirds` has the same width, centered.
 
 The same commands can have direct global shortcuts, recorded in **Settings › Windows**:
 
