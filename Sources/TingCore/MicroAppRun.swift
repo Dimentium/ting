@@ -109,19 +109,16 @@ public enum MicroAppRunRules {
             !key.hasPrefix("TING_") && key != "LANG" && key != "LANGUAGE" && !key.hasPrefix("LC_")
         }
         env["PATH"] = path
-        let resolved = paramValues(params, values: values)
-        for param in params { env[param.environmentName] = resolved[param.name] }
+        for param in params {
+            env[param.environmentName] = values[param.name] ?? param.defaultValue ?? ""
+        }
         for (key, value) in extra { env[key] = value }
         return env
     }
 
     /// The value of every param by name: the given value, else the default, else the empty text.
-    public static func paramValues(_ params: [MicroApp.Param], values: [String: String], now: Date = Date(),
-                                   timeZone: TimeZone = .current) -> [String: String] {
-        Dictionary(params.map { param in
-            let value = values[param.name] ?? param.resolvedDefault(now: now, timeZone: timeZone) ?? ""
-            return (param.name, value)
-        }, uniquingKeysWith: { first, _ in first })
+    public static func paramValues(_ params: [MicroApp.Param], values: [String: String]) -> [String: String] {
+        Dictionary(params.map { ($0.name, values[$0.name] ?? $0.defaultValue ?? "") }, uniquingKeysWith: { a, _ in a })
     }
 
     /// Appends as much of `chunk` as fits under `limit`. Returns `true` when something was dropped.

@@ -42,55 +42,22 @@ public struct MicroApp: Equatable, Sendable {
             case text
             /// The allowed values, in file order.
             case choice([String])
-            case timeZone
         }
 
         /// `a-z`, `0-9` and `_` only.
         public var name: String
         public var kind: Kind
         public var required: Bool
-        public enum DefaultSource: String, CaseIterable, Sendable {
-            case localNow = "local-now"
-        }
-
-        /// The literal default; one of the choices for a choice parameter.
+        /// Set for an optional parameter, never for a required one; one of the choices for a choice.
         public var defaultValue: String?
-        public var defaultSource: DefaultSource?
         public var prompt: String?
 
-        public init(name: String, kind: Kind, required: Bool, defaultValue: String? = nil,
-                    defaultSource: DefaultSource? = nil, prompt: String? = nil) {
+        public init(name: String, kind: Kind, required: Bool, defaultValue: String? = nil, prompt: String? = nil) {
             self.name = name
             self.kind = kind
             self.required = required
             self.defaultValue = defaultValue
-            self.defaultSource = defaultSource
             self.prompt = prompt
-        }
-
-        private static let timeZoneIDs = Set(TimeZone.knownTimeZoneIdentifiers + ["UTC"]).sorted()
-
-        public func choices(timeZone: TimeZone = .current) -> [String]? {
-            switch kind {
-            case .text: return nil
-            case .choice(let options): return options
-            case .timeZone:
-                let local = timeZone.identifier
-                return [local] + Self.timeZoneIDs.filter { $0 != local }
-            }
-        }
-
-        public var hasDefault: Bool { kind == .timeZone || defaultValue != nil || defaultSource != nil }
-
-        public func resolvedDefault(now: Date, timeZone: TimeZone) -> String? {
-            if kind == .timeZone { return timeZone.identifier }
-            guard defaultSource == .localNow else { return defaultValue }
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.calendar = Calendar(identifier: .gregorian)
-            formatter.timeZone = timeZone
-            formatter.dateFormat = "yyyy-MM-dd HH:mm"
-            return formatter.string(from: now)
         }
 
         /// The environment variable the command reads: `TING_` + upper-case name.
@@ -272,8 +239,8 @@ public enum MicroAppChecker {
     ]
     /// The most key presses of one `keys` step.
     public static let maxKeyPresses = 100
-    public static let paramKeys = ["name", "type", "required", "default", "default_from", "choices", "prompt"]
-    public static let paramTypes = ["text", "choice", "time-zone"]
+    public static let paramKeys = ["name", "type", "required", "default", "choices", "prompt"]
+    public static let paramTypes = ["text", "choice"]
     public static let outputKeys = ["to", "as", "terminal"]
 
     /// `fileName` is the file name or path; its last component is used in issues and gives the id
@@ -725,21 +692,12 @@ public enum MicroAppChecker {
                 }
 
                 let defaultValue = keys["default"].flatMap { string($0.value, "\(what).default", nonEmpty: false) }
-                let defaultSource = keys["default_from"].flatMap {
-                    oneOf($0.value, "\(what).default_from", MicroApp.Param.DefaultSource.allCases.map(\.rawValue))
-                }.flatMap(MicroApp.Param.DefaultSource.init(rawValue:))
-                if let source = keys["default_from"] {
-                    if keys["default"] != nil || type != "text" {
-                        fail(source.keyLine, "\(what): `default_from` requires `type: text` and replaces `default`")
-                        ok = false
-                    }
-                } else if required == false && keys["default"] == nil && type != "time-zone" {
-                    fail(keys["required"]!.value.line, "\(what): an optional param needs a `default` or `default_from`")
+                if required == false && keys["default"] == nil {
+                    fail(keys["required"]!.value.line, "\(what): an optional param needs a `default`")
                     ok = false
                 }
-                if required == true, let defaultValue, let literal = keys["default"],
-                   defaultValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    fail(literal.keyLine, "\(what): a required param cannot have an empty `default`")
+                if required == true, let d = keys["default"] {
+                    fail(d.keyLine, "\(what): a required param cannot have a `default`; remembered values already fill it in")
                     ok = false
                 }
                 let prompt = keys["prompt"].flatMap { string($0.value, "\(what).prompt") }
@@ -773,19 +731,13 @@ public enum MicroAppChecker {
                         ok = false
                     }
                     if !values.isEmpty { kind = .choice(values) }
-                case "time-zone":
-                    if let entry = keys["choices"] ?? keys["default"] {
-                        fail(entry.keyLine, "\(what): `type: time-zone` provides its own choices and default")
-                        ok = false
-                    }
-                    kind = .timeZone
                 default:
                     break
                 }
 
                 if ok, let name, let kind, let required {
                     let param = MicroApp.Param(name: name, kind: kind, required: required, defaultValue: defaultValue,
-                                               defaultSource: defaultSource, prompt: prompt)
+                                               prompt: prompt)
                     result.append(CheckedParam(param: param, line: keys["name"]?.keyLine ?? item.line))
                 } else if let name, let e = keys["name"] {
                     // Keep the variable known, so the command check does not report it again.
@@ -1151,7 +1103,7 @@ public enum MicroAppChecker {
             return ok ? result : nil
         }
 
-        /// The `params` of a `call` step: known to the library, required ones without defaults given, a
+        /// The `params` of a `call` step: known to the library, every required one given, a
         /// written choice one of the choices.
         mutating func checkArguments(_ arguments: [MicroAppStep.Field], lines: [Int], library: MicroAppLibrary, what: String, line: Int) {
             for (argument, argumentLine) in zip(arguments, lines) {
@@ -1160,12 +1112,11 @@ public enum MicroAppChecker {
                     fail(argumentLine, "\(what): library `\(library.name)` has no param `\(argument.name)`" + (known.isEmpty ? "" : "; its params: \(known)"))
                     continue
                 }
-                if let choices = param.choices(), let literal = argument.value.literalText, !choices.contains(literal) {
-                    let expected = param.kind == .timeZone ? "a known time zone identifier" : "one of: \(choices.joined(separator: ", "))"
-                    fail(argumentLine, "\(what): `\(argument.name)` of library `\(library.name)` must be \(expected)")
+                if case .choice(let choices) = param.kind, let literal = argument.value.literalText, !choices.contains(literal) {
+                    fail(argumentLine, "\(what): `\(argument.name)` of library `\(library.name)` must be one of: \(choices.joined(separator: ", "))")
                 }
             }
-            for param in library.params where param.required && !param.hasDefault && !arguments.contains(where: { $0.name == param.name }) {
+            for param in library.params where param.required && !arguments.contains(where: { $0.name == param.name }) {
                 fail(line, "\(what): library `\(library.name)` needs `params:` with `\(param.name)`")
             }
         }
