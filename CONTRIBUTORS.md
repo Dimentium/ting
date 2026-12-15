@@ -19,6 +19,7 @@ GitHub. Thank you!
 | [Alex](https://github.com/dreamw0rk) | Custom meeting servers, TrueConf and joining in the meeting app (#41) |
 | [lmn451](https://github.com/lmn451) | Respect Stage Manager in window layouts (#101), Toggle macOS Theme in the Micro-app Gallery (#102) |
 | [Slava Mednikov](https://github.com/GektorGrom) | A symlinked config.json stays a link when Settings saves (#103) |
+| [Oleh Lomaka](https://github.com/olomix) | First, Center and Last Two Thirds (#109) |
 
 Numbers are pull requests and issues in [bobuk-io/ting](https://github.com/bobuk-io/ting).
 The same list appears in **About Ting**; `Sources/TingCore/Contributors.swift` holds it, and a
