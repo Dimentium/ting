@@ -14,7 +14,8 @@ final class SchedulePanel: BobukPanel {
         return super.performKeyEquivalent(with: event)
     }
 
-    static let width: CGFloat = 640
+    /// The standard width; the card fills the window, so the visible edge is the resize edge.
+    static let width: CGFloat = 600
 
     var onMove: ((Int) -> Void)?
     var onJoin: (() -> Void)?
@@ -23,6 +24,16 @@ final class SchedulePanel: BobukPanel {
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 620), kind: .launcher)
+        // A titled window, as Chatta's: macOS puts its resize zone on the edge and a few points outside it.
+        // A borderless one only resizes from a thin band inside the edge, over the content.
+        styleMask.formUnion([.titled, .fullSizeContentView, .resizable])
+        titlebarAppearsTransparent = true
+        titleVisibility = .hidden
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            standardWindowButton(button)?.isHidden = true
+        }
+        // The panel opens at the top of the screen under the pointer; the title bar must not drag it.
+        isMovable = false
         onCommandKey = { [unowned self] event, _ in
             if KeyEquivalent.isCommand(event, latin: "r") {
                 if !event.isARepeat { onRefresh?() }
@@ -35,6 +46,10 @@ final class SchedulePanel: BobukPanel {
             return false
         }
     }
+
+    /// A double-click on the hidden title bar zooms a titled window (System Settings › Desktop & Dock);
+    /// the panel keeps the size the person dragged.
+    override func zoom(_ sender: Any?) {}
 
     override func sendEvent(_ event: NSEvent) {
         let composing = KeyEquivalent.isComposing(in: self)
@@ -267,16 +282,38 @@ final class ScheduleController: NSObject {
         NSWorkspace.shared.open(url)
     }
 
-    /// Size and place the panel for the panel text scale: on open, on the screen under the pointer,
-    /// and again on its own screen after ⌘+ / ⌘− / ⌘0.
+    /// Size and place the panel: on open, on the screen under the pointer, and again on its own screen after
+    /// ⌘+ / ⌘− / ⌘0, which change the text and widen the panel only below the minimum width for that text.
     private func place(_ panel: SchedulePanel, in visible: NSRect?) {
         guard let visible else { return }
         let top = PanelPlacement.top(in: visible, anchor: .upper())
+        let available = CGSize(width: visible.width - 40, height: top - visible.minY - 20)
         let scale = PanelTextScale.ting.value
-        let height = max(400, min(680 * scale, top - visible.minY - 20))
-        let width = min(SchedulePanel.width * scale, visible.width - 40)
-        model.maxCardWidth = width - 40
-        panel.setFrame(NSRect(x: visible.midX - width / 2, y: top - height, width: width, height: height), display: false)
+        let size = SchedulePanelSize.size(stored: Self.storedPanelSize, available: available, textScale: scale)
+        panel.minSize = SchedulePanelSize.minimumSize(available: available, textScale: scale)
+        model.maxCardWidth = size.width
+        panel.setFrame(NSRect(x: visible.midX - size.width / 2, y: top - size.height, width: size.width, height: size.height),
+                       display: false)
+    }
+
+    private static let panelSizeKey = "scheduleCardSize"
+
+    /// The size dragged last, in points; one size for every screen.
+    private static var storedPanelSize: CGSize? {
+        get {
+            guard let pair = UserDefaults.standard.array(forKey: panelSizeKey) as? [Double], pair.count == 2 else { return nil }
+            return CGSize(width: pair[0], height: pair[1])
+        }
+        set {
+            guard let newValue else { return UserDefaults.standard.removeObject(forKey: panelSizeKey) }
+            UserDefaults.standard.set([Double(newValue.width), Double(newValue.height)], forKey: panelSizeKey)
+        }
+    }
+
+    private func panelDidResize(_ panel: SchedulePanel, ended: Bool) {
+        model.maxCardWidth = panel.frame.width
+        guard ended else { return }
+        Self.storedPanelSize = SchedulePanelSize.stored(from: panel.frame.size)
     }
 
     private func makePanel() -> SchedulePanel {
@@ -285,6 +322,15 @@ final class ScheduleController: NSObject {
         panel.onTextZoom = { [weak self, weak panel] steps in
             PanelTextScale.ting.zoom(steps)
             if let self, let panel { self.place(panel, in: panel.screen?.visibleFrame) }
+        }
+        for (name, ended) in [(NSWindow.didResizeNotification, false), (NSWindow.didEndLiveResizeNotification, true)] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) {
+                [weak self, weak panel] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let panel, panel.inLiveResize || ended else { return }
+                    self.panelDidResize(panel, ended: ended)
+                }
+            })
         }
         panel.onDismiss = { [weak self] _ in self?.close() }
         panel.onMove = { [weak self] delta in self?.model.moveSelection(by: delta) }

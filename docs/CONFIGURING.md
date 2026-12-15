@@ -80,7 +80,7 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `launchAtLogin`, `showMenuBarIcon`, `showPanelHeader`, `playSound`, `extendedKeys` (booleans, see
   [Extended key capture](#extended-key-capture)),
   `textScale` (0.8–2.0 in steps of 0.1, default 1; the text size of selecta, launcha, Clipbawd and
-  My Schedule, whose panels widen with it; ⌘+, ⌘− and ⌘0 in those panels change it and save it here;
+  My Schedule; the selecta, launcha and Clipbawd panels widen with it, My Schedule only when it is narrower than 600 points times the scale; ⌘+, ⌘− and ⌘0 in those panels change it and save it here;
   Chatta has its own `chatta.textScale`),
   `sound` (a system sound name from `/System/Library/Sounds` without extension,
   default `Purr`; an unknown name plays `Purr`), `soundVolume` (0–1, default 0.5),
@@ -147,7 +147,7 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `windowManagement` (`{"gap": 0, "respectStageManager": false, "shortcuts": []}`; `gap` is 0–64 points
   at display edges and between adjacent tiles; each shortcut has a `command` and a `hotkey`, see
   [Window management](#window-management)). The Clipbawd, Chatta and Emojja hotkeys cannot match either
-  leader or another launcher hotkey. Clipbawd (while enabled), My Schedule, Chatta and Emojja are also searchable by name in launcha. My Schedule uses up/down to select events and Return to open a recognized meeting link found in the EventKit URL, location or notes; raw notes and event contents are not stored.
+  leader or another launcher hotkey. Clipbawd (while enabled), My Schedule, Chatta and Emojja are also searchable by name in launcha. My Schedule uses up/down to select events and Return to open a recognized meeting link found in the EventKit URL, location or notes; raw notes and event contents are not stored. Drag any edge or corner of the My Schedule panel to resize it, as any window; Ting remembers the size. ⌘+, ⌘− and ⌘0 there change the text, as in Chatta; the panel widens only when it is narrower than 600 points times the text scale.
 - Approved micro-app templates can read `${clipboard[-1]}` (newest history entry), `${clipboard[-2]}`, etc. The snapshot is fixed at run start. Pass history to shell through `env:`; never interpolate it into code. Disabled/unavailable history, images, videos and missing entries fail explicitly. Files yield newline-separated paths. The headless runner has no session history.
 
 ### Ignored files

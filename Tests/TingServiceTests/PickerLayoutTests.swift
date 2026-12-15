@@ -84,7 +84,7 @@ import BobukUI
     }
     #endif
 
-    func testPanelTextScaleWidensThePanelsAndZoomKeysChangeIt() throws {
+    func testPanelTextScaleWidensThePanelsAndZoomKeysChangeIt() async throws {
         _ = NSApplication.shared
         let previous = PanelTextScale.ting.value
         let previousSave = PanelTextScale.save
@@ -129,10 +129,17 @@ import BobukUI
         try render(LeaderMenuView(session: session, onSelect: { _ in }, onDismiss: {}, onOpenSettings: {}),
                    name: "ting-selecta-150", width: LeaderController.width * 1.5)
         #if DEBUG
-        let schedule = ScheduleModel(service: MockScheduleService(startedAt: Date(timeIntervalSince1970: 43_200)))
-        try render(ScheduleView(model: schedule, onRefresh: {}, onRequestAccess: {}, onOpenPrivacy: {}, onSelect: { _ in },
-                                onJoin: { _ in }, onOpenSettings: {}),
-                   name: "ting-schedule-150", width: (SchedulePanel.width - 40) * 1.5, maxHeight: 900)
+        // My Schedule is never narrower than 600 points times the text scale; a wider dragged size stays.
+        let startedAt = Date(timeIntervalSince1970: 43_200)
+        let schedule = ScheduleModel(service: MockScheduleService(startedAt: startedAt))
+        await schedule.refresh(at: startedAt)
+        XCTAssertFalse(schedule.navigableRows.isEmpty)
+        for scale in [1.5, 2.0] {
+            PanelTextScale.ting.value = scale
+            try render(ScheduleView(model: schedule, onRefresh: {}, onRequestAccess: {}, onOpenPrivacy: {}, onSelect: { _ in },
+                                    onJoin: { _ in }, onOpenSettings: {}),
+                       name: "ting-schedule-\(Int(scale * 100))", width: SchedulePanel.width * scale, maxHeight: 1_200)
+        }
         #endif
     }
 
