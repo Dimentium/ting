@@ -74,7 +74,7 @@ private struct ClipbawdCard: View {
         .background {
             RoundedRectangle(cornerRadius: PickerMetrics.panelRadius, style: .continuous)
                 .fill(Color.tingPanel)
-                .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+                .windowShadowFollowsSize()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Clipbawd")
@@ -108,8 +108,9 @@ private struct ClipbawdCard: View {
         } else {
             let selected = results.first { $0.id == state.selectedID } ?? results.first
             HStack(alignment: .top, spacing: 14) {
+                // The list's scroller sits in the gap before the divider, not over it.
                 ClipList(results: results, selectedID: selected?.id, images: state.images, height: state.listHeight,
-                         onSelect: { state.select($0) }, onChoose: { onChoose($0, true) })
+                         trailingGutter: 14, onSelect: { state.select($0) }, onChoose: { onChoose($0, true) })
                     .frame(width: 300 * scale)
                 Rectangle().fill(Color.tingStroke.opacity(0.5)).frame(width: 0.75)
                 if let selected {
@@ -136,10 +137,16 @@ private struct ClipList: View {
     let selectedID: Int?
     let images: ClipImageCache
     let height: CGFloat
+    /// How far the scroll view reaches past the column's trailing edge; its scroller sits there.
+    let trailingGutter: CGFloat
     let onSelect: (Int) -> Void
     let onChoose: (Int) -> Void
 
     static let rowHeight = PickerMetrics.rowHeight
+    /// The rows reach this far past the column on each side, as they always have.
+    private static let rowOverhang: CGFloat = 8
+    /// The scroll view reaches the card's left edge.
+    private static let leadingGutter: CGFloat = 20
     @Environment(\.panelTextScale) private var scale
 
     var body: some View {
@@ -154,9 +161,13 @@ private struct ClipList: View {
                         .id(entry.id)
                     }
                 }
+                // Rows keep their place; the scroller sits in the gutter.
+                .padding(.leading, Self.leadingGutter - Self.rowOverhang)
+                .padding(.trailing, max(0, trailingGutter - Self.rowOverhang))
             }
             .scrollIndicators(CGFloat(results.count) * Self.rowHeight * scale > height ? .automatic : .never)
-            .padding(.horizontal, -8)
+            .padding(.leading, -Self.leadingGutter)
+            .padding(.trailing, -trailingGutter)
             .onChange(of: selectedID) {
                 if let selectedID { proxy.scrollTo(selectedID) }
             }

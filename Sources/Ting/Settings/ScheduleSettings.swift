@@ -36,6 +36,11 @@ struct ScheduleSettingsView: View {
             .id("schedule-access")
 
             Section {
+                LabeledContent("Hotkey") { MyScheduleHotkeyField() }
+            } header: { SettingsSectionTitle("My Schedule") }
+            .id("schedule-hotkey")
+
+            Section {
                 Toggle("Show Now and Next in Selecta", isOn: model.binding(\.schedule.showInSelecta))
                 Toggle("Hide event titles in Selecta", isOn: model.binding(\.schedule.hideEventTitles))
                     .disabled(!model.config.schedule.showInSelecta)

@@ -100,6 +100,32 @@ final class MicroAppInteractionFlowTests: XCTestCase {
         XCTAssertFalse(flow.workingCardShown)
     }
 
+    private let copyList = #"  - text: '[{"title": "Docs", "value": "open", "copy": "https://example.com"}, {"title": "Plain", "value": "plain"}]'"#
+
+    func testCopyChoiceCopiesTheOptionTextAndStopsTheRun() async throws {
+        let flow = try flow(copyList + "\n  - choose: Pick\n  - text: should not run\n")
+        var toasts: [String] = []
+        flow.onToast = { toasts.append($0) }
+        _ = try await waitForQuestion(flow)
+        flow.handle(.commandEnter)
+        XCTAssertEqual(flow.pasteboard.string(forType: .string), "https://example.com")
+        XCTAssertEqual(flow.session.state, .closed)
+        XCTAssertNil(flow.session.interaction)
+        XCTAssertEqual(toasts, ["Copied"])
+    }
+
+    func testCommandReturnContinuesWhenTheOptionHasNoCopyText() async throws {
+        let flow = try flow(copyList + "\n  - choose: Pick\n")
+        _ = try await waitForQuestion(flow)
+        flow.handle(.down)
+        flow.handle(.commandEnter)
+        let end = Date().addingTimeInterval(3)
+        while case .working = flow.session.state, Date() < end { try await Task.sleep(for: .milliseconds(10)) }
+        guard case .result(let content) = flow.session.state else { return XCTFail("no result") }
+        XCTAssertEqual(content.text, "plain")
+        XCTAssertEqual(flow.pasteboard.string(forType: .string), "plain")
+    }
+
     func testEscapeCancelsAndDoesNotLeakAnOldAnswerIntoNewRun() async throws {
         let flow = try flow("  - ask: Answer\n  - text: should not run\n")
         _ = try await waitForQuestion(flow)

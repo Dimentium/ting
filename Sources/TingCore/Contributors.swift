@@ -21,7 +21,7 @@ public enum Contributors {
     public static let all: [Contributor] = [
         Contributor(name: "Grigory Bakunov", login: "bobuk", contributions: "Author and maintainer"),
         Contributor(name: "Pavel Alay", login: "pavel-alay",
-                    contributions: "launcha files, folder access, iCloud Drive, ignored files, System Settings panes, micro-app hotkeys, AI effort, Emojja, terminal output"),
+                    contributions: "launcha files, folder access, iCloud Drive, ignored files, System Settings panes, micro-app hotkeys, AI effort, Emojja, terminal output, clickable footer hints, the My Schedule hotkey"),
         Contributor(name: "Андрей", login: "lost-illusion",
                     contributions: "Clipboard history (Clipbawd), the launcha converter, links in micro-app results"),
         Contributor(name: "Serhiy Zabolotnyy", login: "Disconnecter", contributions: "Window management, My Schedule, Micro-app Gallery"),
@@ -33,5 +33,7 @@ public enum Contributors {
         Contributor(name: "daoktar", login: "daoktar", contributions: "Micro-app icons"),
         Contributor(name: "Dmitrii Kurunov", login: "kdimtriCP", contributions: "Images pasted into Chatta"),
         Contributor(name: "Alex", login: "dreamw0rk", contributions: "Custom meeting servers and TrueConf"),
+        Contributor(name: "lmn451", login: "lmn451", contributions: "Respect Stage Manager, Toggle macOS Theme"),
+        Contributor(name: "Slava Mednikov", login: "GektorGrom", contributions: "Symlinked config files"),
     ]
 }

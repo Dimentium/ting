@@ -95,7 +95,8 @@ struct LaunchaRow: Identifiable, Equatable {
         case .clipbawd: .launcher(.clipbawd)
         case .chatta: .launcher(.chatta)
         case .emojja: .launcher(.emojja)
-        case .file, .schedule, .lowkeySite, .micro, .calculation, .settingsPane, .shortcut: nil
+        case .schedule: .launcher(.schedule)
+        case .file, .lowkeySite, .micro, .calculation, .settingsPane, .shortcut: nil
         }
     }
 

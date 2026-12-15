@@ -4,7 +4,9 @@
 #
 # Build, sign, notarize, staple and check a universal release, write the ZIP, the checksums
 # and (with Sparkle) the signed appcast to dist/, then install the release in INSTALL_DIR and
-# restart it. Publishing is a separate step: Scripts/release/publish.sh.
+# restart it. Publishing is a separate step: Scripts/release/publish.sh. APP_IDENTITY and
+# NOTARY_PROFILE are optional: signing_defaults (common.sh) takes the one Developer ID
+# Application identity of the Keychain and the notarytool profile `ting`.
 #
 # The full test suite runs in the background, in its own scratch path, while the app builds
 # and Apple notarizes it. Nothing is installed or published unless the tests pass.
@@ -12,9 +14,8 @@
 source "$(dirname "$0")/common.sh"
 read_version
 
-: "${APP_IDENTITY:?Set APP_IDENTITY to a Developer ID Application signing identity}"
-: "${NOTARY_PROFILE:?Set NOTARY_PROFILE to a saved notarytool Keychain profile}"
 [[ $# -eq 0 ]] || die "Usage: Scripts/release.sh (it takes no arguments)"
+signing_defaults
 mkdir -p "$DIST"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/release-notary.XXXXXX")
 TESTS_PID=""
@@ -25,13 +26,19 @@ cleanup() {
 trap cleanup EXIT
 
 stage "Preflight: $APP_NAME $MARKETING_VERSION ($BUILD_NUMBER)"
+signing_summary
 # Credentials stay inside Keychain; check them before an expensive build.
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" --output-format json >/dev/null \
   || die "notarytool cannot use the Keychain profile $NOTARY_PROFILE."
 if [[ -n "$GITHUB_REPO" || -n "$SPARKLE_ACCOUNT" ]]; then
   [[ -f "$NOTES" ]] || die "Write the release notes $NOTES first."
 fi
-if [[ -n "$SPARKLE_ACCOUNT" ]]; then bash "$KIT/appcast.sh" --check; fi
+if [[ -n "$SPARKLE_ACCOUNT" ]]; then
+  # Find the Sparkle tools once; the exported SPARKLE_BIN serves both appcast.sh runs.
+  sparkle_tools
+  note "Sparkle tools: $SPARKLE_BIN ($SPARKLE_SOURCE)"
+  bash "$KIT/appcast.sh" --check
+fi
 
 TEST_LOG="$DIST/tests.log"
 TEST_COMMAND=(swift test --scratch-path "$ROOT/.build/release-tests")

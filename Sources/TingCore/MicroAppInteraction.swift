@@ -9,12 +9,15 @@ public enum MicroAppInteraction: Equatable, Sendable {
         public var title: String
         public var subtitle: String?
         public var value: String
+        /// Text that ⌘↩ copies instead of continuing, such as a link's URL; nil leaves ⌘↩ to continue.
+        public var copy: String?
 
-        public init(id: Int, title: String, subtitle: String? = nil, value: String) {
+        public init(id: Int, title: String, subtitle: String? = nil, value: String, copy: String? = nil) {
             self.id = id
             self.title = title
             self.subtitle = subtitle
             self.value = value
+            self.copy = copy
         }
     }
 
@@ -35,7 +38,7 @@ public enum MicroAppInteraction: Equatable, Sendable {
         public init(_ description: String) { self.description = description }
     }
 
-    /// One nonempty line per choice, or a JSON array of strings / title-subtitle-value objects.
+    /// One nonempty line per choice, or a JSON array of strings / title-subtitle-value-copy objects.
     /// JSON-looking input is validated, never silently displayed as broken JSON lines.
     public static func choices(from input: String) throws -> [Choice] {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -55,10 +58,12 @@ public enum MicroAppInteraction: Equatable, Sendable {
                 guard let object = item as? [String: Any], let title = object["title"] as? String,
                       !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       let value = object["value"] as? String,
-                      object["subtitle"] == nil || object["subtitle"] is String else {
-                    throw InvalidInput("choose: each item needs string title and value, and an optional string subtitle")
+                      object["subtitle"] == nil || object["subtitle"] is String,
+                      object["copy"] == nil || object["copy"] is String else {
+                    throw InvalidInput("choose: each item needs string title and value, and optional string subtitle and copy")
                 }
-                return Choice(id: index, title: title, subtitle: object["subtitle"] as? String, value: value)
+                return Choice(id: index, title: title, subtitle: object["subtitle"] as? String, value: value,
+                              copy: object["copy"] as? String)
             }
         } else {
             choices = input.components(separatedBy: .newlines)

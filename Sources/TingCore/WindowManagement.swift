@@ -19,6 +19,8 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
     case smallerWidth = "smaller-width"
     case largerWidth = "larger-width"
     case maximize
+    case maximizeHeight = "maximize-height"
+    case maximizeWidth = "maximize-width"
     case center
     case restore
     case previousDisplay = "previous-display"
@@ -45,6 +47,8 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
         case .smallerWidth: "Smaller Width"
         case .largerWidth: "Larger Width"
         case .maximize: "Maximize"
+        case .maximizeHeight: "Maximize Height"
+        case .maximizeWidth: "Maximize Width"
         case .center: "Center"
         case .restore: "Restore"
         case .previousDisplay: "Previous Display"
@@ -64,6 +68,8 @@ public enum WindowCommand: String, CaseIterable, Codable, Identifiable, Sendable
         case .smallerWidth: "30 points narrower; a window at a screen edge stays at that edge. Height stays."
         case .largerWidth: "30 points wider; a window at a screen edge stays at that edge. Height stays."
         case .maximize: "Fill the usable area of the current display."
+        case .maximizeHeight: "Fill the height of the current display and keep the width."
+        case .maximizeWidth: "Fill the width of the current display and keep the height."
         case .center: "Keep the current size and center the window."
         case .restore: "Return to the frame before Ting first moved this window."
         case .previousDisplay, .nextDisplay: "Move to another display and keep the relative position."
@@ -102,19 +108,23 @@ public struct WindowManagementSettings: Equatable, Codable, Sendable {
 
     /// Space in points at screen edges and between adjacent tiles.
     public var gap: Double = 0
+    /// Keep the Stage Manager recent-apps strip clear when macOS is set to show it.
+    public var respectStageManager = false
     public var shortcuts: [WindowShortcut] = []
     /// Entries of "shortcuts" with a command from a newer Ting; written after `shortcuts`.
     public var unsupportedShortcuts: [UnsupportedWindowShortcut] = []
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case gap, shortcuts }
+    private enum CodingKeys: String, CodingKey { case gap, respectStageManager, shortcuts }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = WindowManagementSettings()
         let gap = try container.decodeIfPresent(Double.self, forKey: .gap) ?? defaults.gap
         self.gap = min(max(gap, Self.gapRange.lowerBound), Self.gapRange.upperBound)
+        respectStageManager = try container.decodeIfPresent(Bool.self, forKey: .respectStageManager)
+            ?? defaults.respectStageManager
         shortcuts = defaults.shortcuts
         for entry in try container.decodeIfPresent([UnsupportedWindowShortcut].self, forKey: .shortcuts) ?? [] {
             if let command = WindowCommand(rawValue: entry.command) {
@@ -128,6 +138,7 @@ public struct WindowManagementSettings: Equatable, Codable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(gap, forKey: .gap)
+        try container.encode(respectStageManager, forKey: .respectStageManager)
         let kept = shortcuts.map { UnsupportedWindowShortcut(command: $0.command.rawValue, hotkey: $0.hotkey) }
         try container.encode(kept + unsupportedShortcuts, forKey: .shortcuts)
     }
@@ -141,6 +152,7 @@ public enum WindowShortcutRules {
         case clipbawd
         case chatta
         case emojja
+        case schedule
         case window(String)
         case micro(String)
         case application(String)
@@ -153,6 +165,7 @@ public enum WindowShortcutRules {
             case .clipbawd: "This key is reserved for clipbawd. Choose another shortcut."
             case .chatta: "This key is reserved for chatta. Choose another shortcut."
             case .emojja: "This key is reserved for emojja. Choose another shortcut."
+            case .schedule: "This key is reserved for My Schedule. Choose another shortcut."
             case .window(let name): "This key already runs \(name). Choose another shortcut."
             case .micro(let id): "This key already starts the micro-app \(id). Choose another shortcut."
             case .application(let name): "This key already opens \(name). Choose another shortcut."
@@ -168,6 +181,7 @@ public enum WindowShortcutRules {
         case .clipbawd: return .clipbawd
         case .chatta: return .chatta
         case .emojja: return .emojja
+        case .schedule: return .schedule
         case nil: break
         }
         if let existing = config.windowManagement.shortcuts.first(where: { $0.command != command && $0.hotkey == hotkey }) {
@@ -262,6 +276,14 @@ public enum WindowGeometry {
         case .smallerWidth: return resizedWidth(current, by: -widthStep, in: available)
         case .largerWidth: return resizedWidth(current, by: widthStep, in: available)
         case .maximize: return available
+        case .maximizeHeight:
+            let width = min(max(1, current.width), available.width)
+            return WindowRect(originX: min(max(current.originX, available.minX), available.maxX - width),
+                              originY: available.minY, width: width, height: available.height)
+        case .maximizeWidth:
+            let height = min(max(1, current.height), available.height)
+            return WindowRect(originX: available.minX, originY: min(max(current.originY, available.minY), available.maxY - height),
+                              width: available.width, height: height)
         case .center:
             let width = min(max(1, current.width), available.width)
             let height = min(max(1, current.height), available.height)
@@ -289,6 +311,22 @@ public enum WindowGeometry {
             originY: min(max(centerY - height / 2, destination.minY), destination.maxY - height),
             width: width,
             height: height)
+    }
+
+    /// Keep a window inside the usable area when the app refuses the requested size. Do not
+    /// disturb an axis that fit its slot, and keep the leading/top edge reachable if the
+    /// smallest size the app accepts is larger than the whole usable area.
+    public static func fittedOrigin(for actual: WindowRect, requested: WindowRect,
+                                    visibleFrame: WindowRect, gap: Double) -> WindowRect {
+        let available = inset(visibleFrame, by: gap)
+        var fitted = actual
+        if actual.width > requested.width, actual.minX < available.minX || actual.maxX > available.maxX {
+            fitted.originX = max(available.minX, min(actual.minX, available.maxX - actual.width))
+        }
+        if actual.height > requested.height, actual.minY < available.minY || actual.maxY > available.maxY {
+            fitted.originY = min(available.maxY - actual.height, max(actual.minY, available.minY))
+        }
+        return fitted
     }
 
     /// Changes only the width by `step`, between the minimum and `available`. A window touching one

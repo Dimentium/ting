@@ -33,6 +33,8 @@ enum MicroAppHTTP {
         configuration.urlCache = nil
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
+        // An empty dictionary also ignores a PAC file: some proxies refuse what a direct connection gets.
+        if request.proxy == .direct { configuration.connectionProxyDictionary = [:] }
         let delegate = StreamingDelegate()
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         let task = session.dataTask(with: urlRequest)

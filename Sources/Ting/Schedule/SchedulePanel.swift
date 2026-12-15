@@ -23,7 +23,6 @@ final class SchedulePanel: BobukPanel {
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 620), kind: .launcher)
-        hasShadow = false
         onCommandKey = { [unowned self] event, _ in
             if KeyEquivalent.isCommand(event, latin: "r") {
                 if !event.isARepeat { onRefresh?() }

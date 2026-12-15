@@ -17,6 +17,14 @@ public struct MicroAppStep: Equatable, Sendable {
         }
     }
 
+    /// How a `url` or `ai` step reaches the server (`proxy:`).
+    public enum Proxy: String, Equatable, Sendable, CaseIterable {
+        /// The proxy settings of macOS, including a PAC file.
+        case system
+        /// Straight to the server, like curl: for a proxy that refuses the request.
+        case direct = "none"
+    }
+
     public struct URLRequestStep: Equatable, Sendable {
         public enum Body: Equatable, Sendable {
             /// The body text as written, after the variables.
@@ -34,13 +42,16 @@ public struct MicroAppStep: Equatable, Sendable {
         public var query: [Field]
         public var headers: [Field]
         public var body: Body?
+        public var proxy: Proxy
 
-        public init(url: MicroAppTemplate, method: String = "GET", query: [Field] = [], headers: [Field] = [], body: Body? = nil) {
+        public init(url: MicroAppTemplate, method: String = "GET", query: [Field] = [], headers: [Field] = [], body: Body? = nil,
+                    proxy: Proxy = .system) {
             self.url = url
             self.method = method
             self.query = query
             self.headers = headers
             self.body = body
+            self.proxy = proxy
         }
     }
 
@@ -62,10 +73,11 @@ public struct MicroAppStep: Equatable, Sendable {
         public var maxTokens: MicroAppTemplate?
         /// Anthropic only: sent as `output_config.effort`.
         public var effort: MicroAppTemplate?
+        public var proxy: Proxy
 
         public init(prompt: MicroAppTemplate, provider: Provider, model: MicroAppTemplate, key: MicroAppTemplate? = nil,
                     system: MicroAppTemplate? = nil, baseURL: MicroAppTemplate? = nil, temperature: MicroAppTemplate? = nil,
-                    maxTokens: MicroAppTemplate? = nil, effort: MicroAppTemplate? = nil) {
+                    maxTokens: MicroAppTemplate? = nil, effort: MicroAppTemplate? = nil, proxy: Proxy = .system) {
             self.prompt = prompt
             self.provider = provider
             self.model = model
@@ -75,6 +87,7 @@ public struct MicroAppStep: Equatable, Sendable {
             self.temperature = temperature
             self.maxTokens = maxTokens
             self.effort = effort
+            self.proxy = proxy
         }
 
         /// The key used when the step has no `key`: the provider's environment variable for its own
@@ -395,18 +408,20 @@ public struct MicroAppHTTPRequest: Equatable, Sendable {
     public var body: Data?
     /// Per-request connection/idle timeout override; `nil` uses `MicroAppChecker.maxTimeLimit`.
     public var timeout: TimeInterval?
+    public var proxy: MicroAppStep.Proxy
 
     public init(method: String, url: String, headers: [(name: String, value: String)] = [], body: Data? = nil,
-                timeout: TimeInterval? = nil) {
+                timeout: TimeInterval? = nil, proxy: MicroAppStep.Proxy = .system) {
         self.method = method
         self.url = url
         self.headers = headers
         self.body = body
         self.timeout = timeout
+        self.proxy = proxy
     }
 
     public static func == (lhs: MicroAppHTTPRequest, rhs: MicroAppHTTPRequest) -> Bool {
-        lhs.method == rhs.method && lhs.url == rhs.url && lhs.body == rhs.body && lhs.timeout == rhs.timeout
+        lhs.method == rhs.method && lhs.url == rhs.url && lhs.body == rhs.body && lhs.timeout == rhs.timeout && lhs.proxy == rhs.proxy
             && lhs.headers.map(\.name) == rhs.headers.map(\.name) && lhs.headers.map(\.value) == rhs.headers.map(\.value)
     }
 
@@ -475,7 +490,7 @@ public struct MicroAppHTTPRequest: Equatable, Sendable {
         for field in step.headers {
             headers.append((field.name, try field.value.render(resolve)))
         }
-        return MicroAppHTTPRequest(method: step.method, url: url, headers: headers, body: body)
+        return MicroAppHTTPRequest(method: step.method, url: url, headers: headers, body: body, proxy: step.proxy)
     }
 
     public static let openAIBaseURL = "https://api.openai.com/v1"
@@ -543,7 +558,8 @@ public struct MicroAppHTTPRequest: Equatable, Sendable {
         if let temperature { fields.append("\"temperature\":" + temperature) }
         fields.append("\"stream\":true")
         guard isWebURL(url) else { throw BuildError.badURL(url) }
-        return MicroAppHTTPRequest(method: "POST", url: url, headers: headers, body: Data(("{" + fields.joined(separator: ",") + "}").utf8))
+        return MicroAppHTTPRequest(method: "POST", url: url, headers: headers, body: Data(("{" + fields.joined(separator: ",") + "}").utf8),
+                                   proxy: step.proxy)
     }
 }
 
