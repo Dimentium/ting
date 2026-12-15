@@ -129,7 +129,7 @@ import BobukUI
         try render(LeaderMenuView(session: session, onSelect: { _ in }, onDismiss: {}, onOpenSettings: {}),
                    name: "ting-selecta-150", width: LeaderController.width * 1.5)
         #if DEBUG
-        // My Schedule is never narrower than 600 points times the text scale; a wider dragged size stays.
+        // ⌘+ no longer widens the panel beyond its minimum width, which grows with the text scale; a wider dragged size stays.
         let startedAt = Date(timeIntervalSince1970: 43_200)
         let schedule = ScheduleModel(service: MockScheduleService(startedAt: startedAt))
         await schedule.refresh(at: startedAt)
@@ -138,10 +138,44 @@ import BobukUI
             PanelTextScale.ting.value = scale
             try render(ScheduleView(model: schedule, onRefresh: {}, onRequestAccess: {}, onOpenPrivacy: {}, onSelect: { _ in },
                                     onJoin: { _ in }, onOpenSettings: {}),
-                       name: "ting-schedule-\(Int(scale * 100))", width: SchedulePanel.width * scale, maxHeight: 1_200)
+                       name: "ting-schedule-\(Int(scale * 100))", width: SchedulePanelSize.minimumWidth(textScale: scale),
+                       maxHeight: 1_200)
         }
         #endif
     }
+
+    #if DEBUG
+    /// The panel card in light and dark at the default size and at a dragged 900 × 800.
+    func testSchedulePanelRendersInLightAndDarkAtDefaultAndDraggedSize() async throws {
+        _ = NSApplication.shared
+        let startedAt = Date(timeIntervalSince1970: 43_200)
+        let schedule = ScheduleModel(service: MockScheduleService(startedAt: startedAt))
+        await schedule.refresh(at: startedAt)
+        let previousScale = PanelTextScale.ting.value
+        let previous = NSApp.appearance
+        let previousAppearance = ThemeStore.ting.appearance
+        defer {
+            PanelTextScale.ting.value = previousScale
+            NSApp.appearance = previous
+            ThemeStore.ting.appearance = previousAppearance
+        }
+        PanelTextScale.ting.value = 1
+        func card() -> ScheduleView {
+            ScheduleView(model: schedule, onRefresh: {}, onRequestAccess: {}, onOpenPrivacy: {}, onSelect: { _ in },
+                         onJoin: { _ in }, onOpenSettings: {})
+        }
+        for dark in [false, true] {
+            ThemeStore.ting.appearance = dark ? .dark : .light
+            NSApp.appearance = ThemeStore.ting.chromeAppearance
+            let mode = dark ? "dark" : "light"
+            schedule.maxCardWidth = SchedulePanelSize.standard.width
+            try render(card(), name: "ting-schedule-default-\(mode)", width: 600, maxHeight: 1_200)
+            schedule.maxCardWidth = 900
+            try render(card().frame(height: 800, alignment: .top), name: "ting-schedule-dragged-900x800-\(mode)",
+                       width: 900, maxHeight: 900)
+        }
+    }
+    #endif
 
     func testSelectaAndLaunchaUseSharedFrameAndFitTheirContent() throws {
         _ = NSApplication.shared
