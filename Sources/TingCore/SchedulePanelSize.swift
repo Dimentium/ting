@@ -29,6 +29,20 @@ public enum SchedulePanelSize {
         CGSize(width: size.width.rounded(), height: size.height.rounded())
     }
 
+    /// The size to remember after a drag from `before` to `after`. A side that changed takes its new rounded
+    /// value; a side that did not keeps what was stored (or the standard size), so dragging only the bottom
+    /// edge while ⌘+ widened the panel does not turn that widened width into a stored one.
+    /// When neither side changed, the previous value stays as it was.
+    public static func stored(after: CGSize, before: CGSize, previous: CGSize?) -> CGSize? {
+        let (newSize, oldSize) = (stored(from: after), stored(from: before))
+        let widthChanged = newSize.width != oldSize.width
+        let heightChanged = newSize.height != oldSize.height
+        guard widthChanged || heightChanged else { return previous }
+        let base = previous ?? standard
+        return CGSize(width: widthChanged ? newSize.width : base.width,
+                      height: heightChanged ? newSize.height : base.height)
+    }
+
     /// The narrowest panel for the text scale: wide enough for event titles beside the times and badges.
     public static func minimumWidth(textScale: CGFloat) -> CGFloat {
         (minimum.width * max(1, textScale)).rounded()
