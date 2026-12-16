@@ -7,8 +7,8 @@ public enum LaunchaShortcutTarget: Hashable, Sendable {
     /// A micro-app id, as `microHotkeys` names it.
     case micro(String)
     case launcher(LauncherHotkey)
-    /// A quicklink by its link, as `Config.quicklinks` holds it; the first one with that link.
-    case quicklink(String)
+    /// A quicklink by its index in `Config.quicklinks`, as `QuicklinkRules` addresses it.
+    case quicklink(Int)
 }
 
 /// Why launcha refuses a shortcut, in one line.
@@ -28,8 +28,8 @@ public enum LaunchaShortcuts {
         for shortcut in config.microHotkeys where keys[.micro(shortcut.micro)] == nil {
             keys[.micro(shortcut.micro)] = shortcut.hotkey
         }
-        for link in config.quicklinks where keys[.quicklink(link.link)] == nil {
-            if let hotkey = link.hotkey { keys[.quicklink(link.link)] = hotkey }
+        for (index, link) in config.quicklinks.enumerated() {
+            if let hotkey = link.hotkey { keys[.quicklink(index)] = hotkey }
         }
         for shortcut in config.appHotkeys where keys[.app(id: shortcut.id)] == nil {
             keys[.app(id: shortcut.id)] = shortcut.hotkey
@@ -54,8 +54,8 @@ public enum LaunchaShortcuts {
         if let window = config.windowManagement.shortcuts.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already runs \(window.command.title)."
         }
-        if let link = config.quicklinks.first(where: { $0.hotkey == hotkey && target != .quicklink($0.link) }) {
-            return "\(hotkey.display) already opens \(link.title)."
+        if let other = config.quicklinks.indices.first(where: { config.quicklinks[$0].hotkey == hotkey && target != .quicklink($0) }) {
+            return "\(hotkey.display) already opens \(config.quicklinks[other].title)."
         }
         return nil
     }
@@ -77,8 +77,8 @@ public enum LaunchaShortcuts {
         case .app: break
         case .micro(let id): MicroShortcutRules.assign(hotkey, to: id, in: &config)
         case .launcher(let slot): slot.set(hotkey, in: &config)
-        case .quicklink(let text):
-            guard let index = config.quicklinks.firstIndex(where: { $0.link == text }) else { return }
+        case .quicklink(let index):
+            guard config.quicklinks.indices.contains(index) else { return }
             config.quicklinks[index].hotkey = hotkey
         }
     }

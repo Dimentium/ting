@@ -298,7 +298,7 @@ private struct ResultRow: View {
                     Image(systemName: "globe").scaledFont(size: 16).frame(width: 24, height: 24)
                 } else if case .settingsPane = row.kind, let app = ResultRow.systemSettingsApp {
                     RowIcon(url: app, icons: icons)
-                } else if case .quicklink(let link) = row.kind {
+                } else if case .quicklink(let link, _) = row.kind {
                     if let url = Self.iconURL(of: link) {
                         RowIcon(url: url, icons: icons)
                     } else {
@@ -381,7 +381,7 @@ private struct ResultRow: View {
         if row.isCalculation { return row.name }
         if row.isLowkeySite { return "\(row.name): \(row.detail)" }
         if row.isShortcut { return "Run the shortcut \(row.name)" }
-        if case .quicklink(let link) = row.kind { return "\(row.name): \(link.link)" }
+        if case .quicklink(let link, _) = row.kind { return "\(row.name): \(link.link)" }
         if case .clipbawd = row.kind { return "Open Clipbawd clipboard history" }
         if case .schedule = row.kind { return "Open My Schedule calendar" }
         if case .chatta = row.kind { return "Open Chatta agent chat" }
@@ -421,7 +421,7 @@ private struct ResultRow: View {
         case .lowkeySite: "Opens the site in its lowkey profile"
         case .settingsPane: "Opens the pane in System Settings"
         case .shortcut: "Runs the shortcut"
-        case .quicklink(let link): link.openWith == nil ? "Opens the link" : "Opens the link with its app"
+        case .quicklink(let link, _): link.openWith == nil ? "Opens the link" : "Opens the link with its app"
         }
     }
 }

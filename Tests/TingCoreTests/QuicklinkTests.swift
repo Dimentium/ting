@@ -15,7 +15,7 @@ import TingCore
         ])
         #expect(try ConfigCodec.decode(ConfigCodec.encode(config)) == config)
         // A config without quicklinks is written as before.
-        let plain = String(decoding: try ConfigCodec.encode(Config()), as: UTF8.self)
+        let plain = String(decoding: ConfigCodec.encode(Config()), as: UTF8.self)
         #expect(!plain.contains("quicklinks"))
     }
 
@@ -92,11 +92,11 @@ import TingCore
         config.leader = key("cmd+f1")
         config.quicklinks = [Quicklink(name: "A", link: "https://a.com", hotkey: key("cmd+f5")), Quicklink(name: "B", link: "slack://open")]
         config.appHotkeys = [AppShortcut(id: "app:e", name: "Editor", path: "/Applications/Editor.app", hotkey: key("cmd+f7"))]
-        #expect(LaunchaShortcuts.all(in: config)[.quicklink("https://a.com")] == key("cmd+f5"))
-        #expect(LaunchaShortcuts.all(in: config)[.quicklink("slack://open")] == nil)
+        #expect(LaunchaShortcuts.all(in: config)[.quicklink(0)] == key("cmd+f5"))
+        #expect(LaunchaShortcuts.all(in: config)[.quicklink(1)] == nil)
 
-        let b = LaunchaShortcutTarget.quicklink("slack://open")
-        #expect(LaunchaShortcuts.problem(for: key("cmd+f5"), target: .quicklink("https://a.com"), in: config) == nil)
+        let b = LaunchaShortcutTarget.quicklink(1)
+        #expect(LaunchaShortcuts.problem(for: key("cmd+f5"), target: .quicklink(0), in: config) == nil)
         #expect(LaunchaShortcuts.problem(for: key("cmd+f5"), target: b, in: config) == "⌘F5 already opens A.")
         #expect(LaunchaShortcuts.problem(for: key("cmd+f1"), target: b, in: config) != nil)
         #expect(LaunchaShortcuts.replaced(by: key("cmd+f7"), target: b, in: config) == "Editor")

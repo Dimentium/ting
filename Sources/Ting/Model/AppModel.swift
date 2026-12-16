@@ -531,7 +531,6 @@ final class AppModel {
         update { $0.schedule.hotkey = hotkey }
     }
 
-    /// The one hotkey of a micro-app, set in Settings; nil removes it.
     /// Adds a quicklink at the end. A hotkey that is taken throws, and nothing is saved.
     func addQuicklink(_ link: Quicklink) throws {
         var next = config
@@ -569,6 +568,7 @@ final class AppModel {
         apply(next)
     }
 
+    /// The one hotkey of a micro-app, set in Settings; nil removes it.
     func setMicroHotkey(_ hotkey: Hotkey?, for micro: String) {
         update { MicroShortcutRules.assign(hotkey, to: micro, in: &$0) }
     }

@@ -103,7 +103,7 @@ final class LaunchaModelTests: XCTestCase {
         model.quicklinks = [link]
         model.open()
         model.query = "zqx"
-        XCTAssertEqual(model.rows.first?.kind, .quicklink(link))
+        XCTAssertEqual(model.rows.first?.kind, .quicklink(link, index: 0))
         XCTAssertEqual(model.rows.first?.name, "Ting repository")
         XCTAssertEqual(model.rows.first?.detail, "Quicklink · zqx · https://github.com/bobuk-io/ting")
         let revealed = await model.activateSelection(reveal: true)
@@ -114,6 +114,21 @@ final class LaunchaModelTests: XCTestCase {
         XCTAssertEqual(outcome, .opened)
         XCTAssertEqual(fixture.opener.quicklinks, [link])
         XCTAssertTrue(fixture.opener.opened.isEmpty)
+    }
+
+    func testQuicklinksWithTheSameLinkAndDifferentAppsAreTwoRows() throws {
+        let fixture = try makeModel()
+        let model = fixture.model
+        let safari = Quicklink(name: "Zqx Safari", link: "https://a.com", openWith: "com.apple.Safari", hotkey: Hotkey(string: "cmd+f6"))
+        let chrome = Quicklink(name: "Zqx Chrome", link: "https://a.com", openWith: "com.google.Chrome", hotkey: Hotkey(string: "cmd+f7"))
+        model.quicklinks = [safari, chrome, safari]
+        model.open()
+        model.query = "zqx"
+        let rows = model.rows.filter(\.isQuicklink)
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertNotEqual(rows[0].id, rows[1].id)
+        XCTAssertEqual(Set(rows.compactMap(\.shortcutTarget)), [.quicklink(0), .quicklink(1)])
+        model.close()
     }
 
     func testSystemSettingsPanesSearchOpenAndDisabled() async throws {

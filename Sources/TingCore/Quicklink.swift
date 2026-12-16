@@ -56,10 +56,12 @@ public struct Quicklink: Equatable, Sendable, Codable {
         return url.scheme ?? ""
     }
 
-    /// Launch history keeps this identity, so it stays the same while the link does.
+    /// Its id is `quicklink:<link>`, plus `|<openWith>` when the link opens with a chosen app, so
+    /// one link opened with two apps is two rows; launch history keeps it while both stay the same.
     public var candidate: LaunchaCandidate {
         let alias = alias.trimmingCharacters(in: .whitespacesAndNewlines)
-        return LaunchaCandidate(id: "quicklink:" + link, name: title, target: .url(link), searchNames: alias.isEmpty ? [] : [alias])
+        let id = "quicklink:" + link + (openWith.map { "|" + $0 } ?? "")
+        return LaunchaCandidate(id: id, name: title, target: .url(link), searchNames: alias.isEmpty ? [] : [alias])
     }
 
     private enum CodingKeys: String, CodingKey { case name, link, alias, openWith, hotkey }

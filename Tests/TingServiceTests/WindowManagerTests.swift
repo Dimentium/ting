@@ -97,7 +97,9 @@ final class WindowManagerTests: XCTestCase {
 
         XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.windowBase), .window(0))
         XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.microBase), .micro(0), "Window ids stay below micro-app ids")
-        XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.windowBase - 1), .application(Int(HotkeyService.Slot.windowBase) - 4))
+        XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.windowBase - 1),
+                       .quicklink(Int(HotkeyService.Slot.windowBase - HotkeyService.Slot.quicklinkBase) - 1), "Quicklink ids stay below window ids")
+        XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.quicklinkBase - 1), .application(Int(HotkeyService.Slot.quicklinkBase) - 4))
         XCTAssertEqual(service.hotkey(.window(0)), key("cmd+f12"))
         service.receive(.window(0), pressed: true)
         service.receive(.window(0), pressed: true)
