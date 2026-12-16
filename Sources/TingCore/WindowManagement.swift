@@ -163,7 +163,8 @@ public enum WindowShortcutRules {
         case window(String)
         case micro(String)
         case application(String)
-        case quicklink(String)
+        /// The title of the quicklink that holds the key.
+        case quicklink(name: String)
 
         public var description: String {
             switch self {
@@ -202,7 +203,7 @@ public enum WindowShortcutRules {
         if let app = config.appHotkeys.first(where: { $0.hotkey == hotkey }) {
             return .application(app.name)
         }
-        if let link = QuicklinkRules.owner(of: hotkey, in: config) { return .quicklink(link.title) }
+        if let link = QuicklinkRules.owner(of: hotkey, in: config) { return .quicklink(name: link.title) }
         return nil
     }
 

@@ -82,8 +82,8 @@ import TingCore
         #expect(config.quicklinks[0].hotkey == nil)
 
         #expect(MicroShortcutRules.problem(for: key("cmd+f6"), micro: "x", in: config) != nil)
-        #expect(WindowShortcutRules.problem(for: key("cmd+f6"), command: WindowCommand.allCases[0], in: config) == .quicklink("B"))
-        #expect(AppShortcutRules.problem(for: key("cmd+f6"), in: config) == .quicklink("B"))
+        #expect(WindowShortcutRules.problem(for: key("cmd+f6"), command: WindowCommand.allCases[0], in: config) == .quicklink(name: "B"))
+        #expect(AppShortcutRules.problem(for: key("cmd+f6"), in: config) == .quicklink(name: "B"))
         #expect(LaunchaShortcuts.problem(for: key("cmd+f6"), target: .micro("x"), in: config) != nil)
     }
 

@@ -25,7 +25,7 @@ public struct AppShortcut: Equatable, Sendable, Codable, Identifiable {
 
 public enum AppShortcutRules {
     public enum Problem: Error, Equatable, Sendable, CustomStringConvertible {
-        case invalidKey, invalidTarget, leader, launcha, clipbawd, chatta, emojja, schedule, micro, window(String), quicklink(String)
+        case invalidKey, invalidTarget, leader, launcha, clipbawd, chatta, emojja, schedule, micro, window(String), quicklink(name: String)
 
         public var description: String {
             switch self {
@@ -51,7 +51,7 @@ public enum AppShortcutRules {
         if let shortcut = config.windowManagement.shortcuts.first(where: { $0.hotkey == hotkey }) {
             return .window(shortcut.command.title)
         }
-        if let link = QuicklinkRules.owner(of: hotkey, in: config) { return .quicklink(link.title) }
+        if let link = QuicklinkRules.owner(of: hotkey, in: config) { return .quicklink(name: link.title) }
         return nil
     }
 
