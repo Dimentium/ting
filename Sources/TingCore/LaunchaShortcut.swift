@@ -66,9 +66,10 @@ public enum LaunchaShortcuts {
     }
 
     /// Sets the key of a micro-app, a quicklink or a panel and frees it from apps; nil removes it.
-    /// A refused key changes nothing.
+    /// A refused key and a quicklink index out of range change nothing.
     public static func assign(_ hotkey: Hotkey?, to target: LaunchaShortcutTarget, in config: inout Config) throws {
         if case .app = target { throw AppShortcutRules.Problem.invalidTarget }
+        if case .quicklink(let index) = target, !config.quicklinks.indices.contains(index) { return }
         if let hotkey {
             if let problem = problem(for: hotkey, target: target, in: config) { throw LaunchaShortcutProblem(message: problem) }
             config.appHotkeys.removeAll { $0.hotkey == hotkey }
@@ -77,9 +78,7 @@ public enum LaunchaShortcuts {
         case .app: break
         case .micro(let id): MicroShortcutRules.assign(hotkey, to: id, in: &config)
         case .launcher(let slot): slot.set(hotkey, in: &config)
-        case .quicklink(let index):
-            guard config.quicklinks.indices.contains(index) else { return }
-            config.quicklinks[index].hotkey = hotkey
+        case .quicklink(let index): config.quicklinks[index].hotkey = hotkey
         }
     }
 }
