@@ -7,6 +7,8 @@ public enum LaunchaShortcutTarget: Hashable, Sendable {
     /// A micro-app id, as `microHotkeys` names it.
     case micro(String)
     case launcher(LauncherHotkey)
+    /// A quicklink by its link, as `Config.quicklinks` holds it; the first one with that link.
+    case quicklink(String)
 }
 
 /// Why launcha refuses a shortcut, in one line.
@@ -15,7 +17,7 @@ public struct LaunchaShortcutProblem: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? { message }
 }
 
-/// Global shortcuts as launcha shows and edits them: apps, micro-apps and Ting's own panels.
+/// Global shortcuts as launcha shows and edits them: apps, micro-apps, quicklinks and Ting's own panels.
 public enum LaunchaShortcuts {
     /// The configured key of every target; the first entry of an app or a micro-app wins.
     public static func all(in config: Config) -> [LaunchaShortcutTarget: Hotkey] {
@@ -25,6 +27,9 @@ public enum LaunchaShortcuts {
         }
         for shortcut in config.microHotkeys where keys[.micro(shortcut.micro)] == nil {
             keys[.micro(shortcut.micro)] = shortcut.hotkey
+        }
+        for link in config.quicklinks where keys[.quicklink(link.link)] == nil {
+            if let hotkey = link.hotkey { keys[.quicklink(link.link)] = hotkey }
         }
         for shortcut in config.appHotkeys where keys[.app(id: shortcut.id)] == nil {
             keys[.app(id: shortcut.id)] = shortcut.hotkey
@@ -39,7 +44,7 @@ public enum LaunchaShortcuts {
         let launcher: LauncherHotkey?
         switch target {
         case .app: return AppShortcutRules.problem(for: hotkey, in: config)?.description
-        case .micro: launcher = nil
+        case .micro, .quicklink: launcher = nil
         case .launcher(let slot): launcher = slot
         }
         if let owner = LauncherHotkey.owner(of: hotkey, in: config, excluding: launcher) { return owner.conflict(for: hotkey) }
@@ -49,6 +54,9 @@ public enum LaunchaShortcuts {
         if let window = config.windowManagement.shortcuts.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already runs \(window.command.title)."
         }
+        if let link = config.quicklinks.first(where: { $0.hotkey == hotkey && target != .quicklink($0.link) }) {
+            return "\(hotkey.display) already opens \(link.title)."
+        }
         return nil
     }
 
@@ -57,7 +65,7 @@ public enum LaunchaShortcuts {
         config.appHotkeys.first { $0.hotkey == hotkey && target != .app(id: $0.id) }?.name
     }
 
-    /// Sets the key of a micro-app or a panel and frees it from apps; nil removes it.
+    /// Sets the key of a micro-app, a quicklink or a panel and frees it from apps; nil removes it.
     /// A refused key changes nothing.
     public static func assign(_ hotkey: Hotkey?, to target: LaunchaShortcutTarget, in config: inout Config) throws {
         if case .app = target { throw AppShortcutRules.Problem.invalidTarget }
@@ -69,6 +77,9 @@ public enum LaunchaShortcuts {
         case .app: break
         case .micro(let id): MicroShortcutRules.assign(hotkey, to: id, in: &config)
         case .launcher(let slot): slot.set(hotkey, in: &config)
+        case .quicklink(let text):
+            guard let index = config.quicklinks.firstIndex(where: { $0.link == text }) else { return }
+            config.quicklinks[index].hotkey = hotkey
         }
     }
 }

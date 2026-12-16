@@ -20,6 +20,7 @@ final class HotkeyService {
         case application(Int)
         case micro(Int)
         case window(Int)
+        case quicklink(Int)
 
         /// Far above any application index.
         static let clipbawdID: UInt32 = 0x7FFF_0000
@@ -27,6 +28,8 @@ final class HotkeyService {
         static let microBase: UInt32 = 0x4000_0000
         /// Window-command shortcuts take ids from here up to `microBase`; applications stay below.
         static let windowBase: UInt32 = 0x3000_0000
+        /// Quicklink shortcuts take ids from here up to `windowBase`.
+        static let quicklinkBase: UInt32 = 0x2000_0000
 
         init(_ launcher: LauncherHotkey) {
             switch launcher {
@@ -52,6 +55,7 @@ final class HotkeyService {
             case .application(let index): UInt32(index) + 3
             case .micro(let index): Self.microBase + UInt32(index)
             case .window(let index): Self.windowBase + UInt32(index)
+            case .quicklink(let index): Self.quicklinkBase + UInt32(index)
             }
         }
 
@@ -67,6 +71,7 @@ final class HotkeyService {
             case Self.clipbawdID + 4: self = .schedule
             case Self.microBase..<Self.clipbawdID: self = .micro(Int(rawValue - Self.microBase))
             case Self.windowBase..<Self.microBase: self = .window(Int(rawValue - Self.windowBase))
+            case Self.quicklinkBase..<Self.windowBase: self = .quicklink(Int(rawValue - Self.quicklinkBase))
             default: self = .application(Int(rawValue - 3))
             }
         }
@@ -81,6 +86,7 @@ final class HotkeyService {
             case .schedule: "open My Schedule"
             case .application: "open an application"
             case .micro: "start a micro-app"
+            case .quicklink: "open a quicklink"
             case .window: "move a window"
             }
         }
@@ -160,14 +166,15 @@ final class HotkeyService {
             case .schedule: role = "My Schedule"
             case .application: role = "another application"
             case .micro: role = "another micro-app"
+            case .quicklink: role = "another quicklink"
             case .window: role = "another window command"
             }
             return refuse(slot, "\(hotkey.display) is already used for \(role).")
         }
-        // Application, micro-app and window shortcuts run once per hold; the leaders see Carbon's repeats.
+        // Application, micro-app, window and quicklink shortcuts run once per hold; the leaders see Carbon's repeats.
         let repeats: Bool
         switch slot {
-        case .application, .micro, .window: repeats = false
+        case .application, .micro, .window, .quicklink: repeats = false
         case .leader, .alternateLeader, .launcha, .clipbawd, .chatta, .emojja, .schedule: repeats = true
         }
         center.register(hotkey, id: slot.rawValue, repeats: repeats,
@@ -187,6 +194,9 @@ final class HotkeyService {
             }
             for (index, shortcut) in assignments.windows.enumerated() {
                 desired.append((.window(index), shortcut.hotkey))
+            }
+            for (index, link) in assignments.quicklinks.enumerated() {
+                if let hotkey = link.hotkey { desired.append((.quicklink(index), hotkey)) }
             }
             for (index, shortcut) in assignments.applications.enumerated() {
                 desired.append((.application(index), shortcut.hotkey))

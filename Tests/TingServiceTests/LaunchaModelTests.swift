@@ -9,6 +9,7 @@ private final class FakeOpener: LaunchaOpening {
     private(set) var files: [URL] = []
     private(set) var revealed: [URL] = []
     private(set) var panes: [URL] = []
+    private(set) var quicklinks: [Quicklink] = []
 
     func openApp(at url: URL, name: String) async -> LaunchOutcome {
         opened.append(url)
@@ -17,6 +18,11 @@ private final class FakeOpener: LaunchaOpening {
 
     func openFile(_ url: URL, name: String) async -> LaunchOutcome {
         files.append(url)
+        return outcome
+    }
+
+    func openQuicklink(_ link: Quicklink) async -> LaunchOutcome {
+        quicklinks.append(link)
         return outcome
     }
 
@@ -88,6 +94,26 @@ final class LaunchaModelTests: XCTestCase {
         model.query = "Clipbawd"
         XCTAssertFalse(model.rows.contains { $0.kind == .clipbawd })
         model.close()
+    }
+
+    func testQuicklinksMatchNameAndAliasAndOpen() async throws {
+        let fixture = try makeModel()
+        let model = fixture.model
+        let link = Quicklink(name: "Ting repository", link: "https://github.com/bobuk-io/ting", alias: "zqx", openWith: "com.apple.Safari")
+        model.quicklinks = [link]
+        model.open()
+        model.query = "zqx"
+        XCTAssertEqual(model.rows.first?.kind, .quicklink(link))
+        XCTAssertEqual(model.rows.first?.name, "Ting repository")
+        XCTAssertEqual(model.rows.first?.detail, "Quicklink · zqx · https://github.com/bobuk-io/ting")
+        let revealed = await model.activateSelection(reveal: true)
+        XCTAssertNil(revealed)
+        model.open()
+        model.query = "ting repo"
+        let outcome = await model.activateSelection()
+        XCTAssertEqual(outcome, .opened)
+        XCTAssertEqual(fixture.opener.quicklinks, [link])
+        XCTAssertTrue(fixture.opener.opened.isEmpty)
     }
 
     func testSystemSettingsPanesSearchOpenAndDisabled() async throws {

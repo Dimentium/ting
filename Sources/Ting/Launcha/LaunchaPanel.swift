@@ -178,6 +178,7 @@ final class LaunchaController: NSObject {
         model.converter = config.launcha.converter
         model.systemSettings = config.launcha.systemSettings
         model.shortcutsEnabled = config.launcha.shortcuts
+        model.quicklinks = config.quicklinks
         model.runningApps = config.launcha.runningApps
         model.appSwitching = config.launcha.appSwitching
         model.fileLayoutSwap = config.launcha.fileLayoutSwap

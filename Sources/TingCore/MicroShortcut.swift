@@ -19,7 +19,7 @@ public struct MicroShortcut: Equatable, Sendable, Codable {
 
 /// The Settings editor: one hotkey per micro-app.
 public enum MicroShortcutRules {
-    /// Why `hotkey` cannot start `micro`: invalid, reserved, or held by a window command, an app or another micro-app.
+    /// Why `hotkey` cannot start `micro`: invalid, reserved, or held by a window command, an app, a quicklink or another micro-app.
     public static func problem(for hotkey: Hotkey, micro: String, in config: Config) -> String? {
         if !hotkey.isValid { return AppShortcutRules.Problem.invalidKey.description }
         if let owner = LauncherHotkey.owner(of: hotkey, in: config) { return owner.conflict(for: hotkey) }
@@ -32,6 +32,7 @@ public enum MicroShortcutRules {
         if let app = config.appHotkeys.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already opens \(app.name)."
         }
+        if let link = QuicklinkRules.owner(of: hotkey, in: config) { return "\(hotkey.display) already opens \(link.title)." }
         return nil
     }
 
