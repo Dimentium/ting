@@ -77,4 +77,19 @@ final class LaunchaShortcutTests: XCTestCase {
         config.quicklinks[0].link = "https://b.com"
         XCTAssertEqual(LaunchaShortcuts.all(in: config)[.quicklink(0)], key("cmd+f6"))
     }
+
+    func testOutOfRangeQuicklinkKeepsTheAppShortcut() throws {
+        var config = Config()
+        config.appHotkeys = [app("Editor", "cmd+f5")]
+        config.quicklinks = [Quicklink(name: "Safari", link: "https://a.com", hotkey: key("cmd+f6"))]
+        let before = config
+        try LaunchaShortcuts.assign(key("cmd+f5"), to: .quicklink(1), in: &config)
+        try LaunchaShortcuts.assign(nil, to: .quicklink(-1), in: &config)
+        XCTAssertEqual(config, before)
+        XCTAssertEqual(config.appHotkeys, [app("Editor", "cmd+f5")])
+
+        try LaunchaShortcuts.assign(key("cmd+f5"), to: .quicklink(0), in: &config)
+        XCTAssertEqual(config.quicklinks[0].hotkey, key("cmd+f5"))
+        XCTAssertEqual(config.appHotkeys, [])
+    }
 }
