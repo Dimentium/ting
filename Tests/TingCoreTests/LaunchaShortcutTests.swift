@@ -51,4 +51,30 @@ final class LaunchaShortcutTests: XCTestCase {
         XCTAssertEqual(config.microHotkeys, [MicroShortcut(micro: "sort", hotkey: key("cmd+f6"))])
         XCTAssertNil(config.clipbawd.hotkey)
     }
+
+    func testQuicklinksWithTheSameLinkAreTargetedByIndex() throws {
+        var config = Config()
+        config.quicklinks = [
+            Quicklink(name: "Safari", link: "https://a.com", openWith: "com.apple.Safari", hotkey: key("cmd+f6")),
+            Quicklink(name: "Chrome", link: "https://a.com", openWith: "com.google.Chrome", hotkey: key("cmd+f7")),
+        ]
+        let all = LaunchaShortcuts.all(in: config)
+        XCTAssertEqual(all[.quicklink(0)], key("cmd+f6"))
+        XCTAssertEqual(all[.quicklink(1)], key("cmd+f7"))
+
+        XCTAssertNil(LaunchaShortcuts.problem(for: key("cmd+f7"), target: .quicklink(1), in: config))
+        XCTAssertEqual(LaunchaShortcuts.problem(for: key("cmd+f6"), target: .quicklink(1), in: config), "⌘F6 already opens Safari.")
+        XCTAssertNil(LaunchaShortcuts.problem(for: key("cmd+f6"), target: .quicklink(0), in: config))
+        XCTAssertEqual(LaunchaShortcuts.problem(for: key("cmd+f7"), target: .quicklink(0), in: config), "⌘F7 already opens Chrome.")
+
+        try LaunchaShortcuts.assign(key("cmd+f8"), to: .quicklink(1), in: &config)
+        XCTAssertEqual(config.quicklinks[0].hotkey, key("cmd+f6"))
+        XCTAssertEqual(config.quicklinks[1].hotkey, key("cmd+f8"))
+        let before = config
+        try LaunchaShortcuts.assign(key("cmd+f9"), to: .quicklink(2), in: &config)
+        XCTAssertEqual(config, before)
+
+        config.quicklinks[0].link = "https://b.com"
+        XCTAssertEqual(LaunchaShortcuts.all(in: config)[.quicklink(0)], key("cmd+f6"))
+    }
 }

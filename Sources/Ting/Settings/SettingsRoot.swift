@@ -116,6 +116,7 @@ struct SettingsRoot: View {
                         case .general: GeneralSettings(activation: false)
                         case .activation: GeneralSettings(activation: true)
                         case .bindings: BindingsSettings()
+                        case .quicklinks: QuicklinksSettings()
                         case .windows: WindowSettingsView()
                         case .schedule: ScheduleSettingsView()
                         case .clipbawd: ClipbawdSettingsView(searchTarget: target)
@@ -126,7 +127,7 @@ struct SettingsRoot: View {
                         case .advanced: AdvancedSettings()
                         }
                     }
-                    .frame(maxWidth: page == .bindings ? .infinity : 780, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: page == .bindings || page == .quicklinks ? .infinity : 780, maxHeight: .infinity, alignment: .topLeading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(page)
                     .onAppear { if let target { proxy.scrollTo(target, anchor: .top) } }
@@ -206,6 +207,7 @@ private extension SettingsPage {
         case .general: "Appearance, sound and startup."
         case .activation: "Leader keys, menu timing and launcha."
         case .bindings: "Choose what each key sequence opens."
+        case .quicklinks: "Links, files and deep links that launcha finds by name or alias."
         case .windows: "Move and resize the focused window."
         case .schedule: "Upcoming events, availability and calendar selection."
         case .clipbawd: "Choose what to keep and when to forget it."

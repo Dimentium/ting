@@ -13,7 +13,12 @@ final class HotkeyRecording: HotkeyRecordingOwner {
         case schedule(ScheduleShortcutAction)
         case micro(String)
         case window(WindowCommand)
+        /// A quicklink by its index in `Config.quicklinks`; nil for a new one, which gets the key through `onRecord`.
+        case quicklink(Int?)
     }
+
+    /// Takes the key of a new quicklink instead of saving it.
+    @ObservationIgnored var onRecord: ((Hotkey) -> Void)?
 
     private(set) var isRecording = false
     private(set) var preview = ""
@@ -109,6 +114,7 @@ final class HotkeyRecording: HotkeyRecordingOwner {
         case .schedule(.joinMeeting): "join a meeting"
         case .micro: "start a micro-app"
         case .window: "move a window"
+        case .quicklink: "open a quicklink"
         }
     }
 
@@ -123,11 +129,26 @@ final class HotkeyRecording: HotkeyRecordingOwner {
             return MicroShortcutRules.problem(for: hotkey, micro: micro, in: config)
         case .window(let command):
             return WindowShortcutRules.problem(for: hotkey, command: command, in: config)?.description
+        case .quicklink(let index):
+            return QuicklinkRules.problem(for: hotkey, at: index, in: config)
         }
     }
 
     private func finish(_ hotkey: Hotkey) {
         warning = nil
+        if case .quicklink(let index) = target {
+            guard let index else {
+                onRecord?(hotkey)
+                return cancel()
+            }
+            do {
+                try model?.setQuicklinkHotkey(hotkey, at: index)
+                cancel()
+            } catch {
+                warning = error.localizedDescription
+            }
+            return
+        }
         if case .window(let command) = target {
             // Saved while still recording, so an OS conflict is probed with Ting's keys off;
             // a refused key keeps recording and shows why.
@@ -150,7 +171,7 @@ final class HotkeyRecording: HotkeyRecordingOwner {
         case .launcher(.schedule): model?.setScheduleHotkey(hotkey)
         case .schedule(let action): model?.setScheduleShortcut(action, hotkey: hotkey)
         case .micro(let micro): model?.setMicroHotkey(hotkey, for: micro)
-        case .window: break
+        case .window, .quicklink: break
         }
     }
 }

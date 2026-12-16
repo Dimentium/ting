@@ -28,6 +28,9 @@ struct LaunchaRow: Identifiable, Equatable {
         /// The value of the query as a calculation or a conversion. Return copies it; the row
         /// name may show more, such as `4.572 m` for the value `4.572`.
         case calculation(value: String)
+        /// A quicklink from Settings and its index in `Config.quicklinks`: opens its link, with
+        /// its app when it has one.
+        case quicklink(Quicklink, index: Int)
     }
 
     static let calculationID = "calculation"
@@ -39,13 +42,14 @@ struct LaunchaRow: Identifiable, Equatable {
     var url: URL? {
         switch kind {
         case .app(let url), .file(let url), .lowkeySite(let url), .micro(let url, _, _): url
-        case .clipbawd, .schedule, .chatta, .emojja, .calculation, .settingsPane, .shortcut: nil
+        case .clipbawd, .schedule, .chatta, .emojja, .calculation, .settingsPane, .shortcut, .quicklink: nil
         }
     }
     /// Only local apps, files and micro-apps can be revealed in Finder.
     var revealURL: URL? {
         switch kind {
         case .app(let url), .file(let url), .micro(let url, _, _): url
+        case .quicklink(let link, _): link.url.flatMap { $0.isFileURL ? $0 : nil }
         case .clipbawd, .schedule, .chatta, .emojja, .lowkeySite, .calculation, .settingsPane, .shortcut: nil
         }
     }
@@ -87,6 +91,11 @@ struct LaunchaRow: Identifiable, Equatable {
         return false
     }
 
+    var isQuicklink: Bool {
+        if case .quicklink = kind { return true }
+        return false
+    }
+
     /// What a global shortcut of this row starts; nil when the row cannot have one.
     var shortcutTarget: LaunchaShortcutTarget? {
         switch kind {
@@ -96,6 +105,7 @@ struct LaunchaRow: Identifiable, Equatable {
         case .chatta: .launcher(.chatta)
         case .emojja: .launcher(.emojja)
         case .schedule: .launcher(.schedule)
+        case .quicklink(_, let index): .quicklink(index)
         case .file, .lowkeySite, .micro, .calculation, .settingsPane, .shortcut: nil
         }
     }
@@ -114,6 +124,7 @@ private enum LaunchaEntry {
     case site(LowkeySite)
     case settingsPane(SystemSettingsPane)
     case shortcut(AppleShortcut)
+    case quicklink(Quicklink, index: Int)
     case clipbawd
     case schedule
     case chatta
@@ -126,6 +137,7 @@ private enum LaunchaEntry {
         case .site(let site): site.candidate
         case .settingsPane(let pane): pane.candidate
         case .shortcut(let shortcut): shortcut.candidate
+        case .quicklink(let link, _): link.candidate
         case .clipbawd: LaunchaCandidate(id: "ting:clipbawd", name: "Clipbawd", target: .url("ting:clipbawd"))
         case .schedule: LaunchaCandidate(id: "ting:schedule", name: "My Schedule", target: .url("ting:schedule"),
                                          searchNames: ["calendar", "events", "agenda", "availability", "daily plan", "today"])
@@ -156,6 +168,11 @@ private enum LaunchaEntry {
         case .shortcut(let shortcut):
             kind = .shortcut(id: shortcut.id)
             detail = "Shortcut"
+        case .quicklink(let link, let index):
+            kind = .quicklink(link, index: index)
+            let alias = link.alias.trimmingCharacters(in: .whitespacesAndNewlines)
+            let target = link.url.map { $0.isFileURL ? ($0.path as NSString).abbreviatingWithTildeInPath : link.link } ?? link.link
+            detail = alias.isEmpty ? "Quicklink · \(target)" : "Quicklink · \(alias) · \(target)"
         case .clipbawd:
             kind = .clipbawd
             detail = "Clipboard history"
@@ -279,6 +296,10 @@ final class LaunchaModel {
     /// Files that file search leaves out (`launcha.ignore`, `launcha.respectGitignore`).
     var fileIgnore = LaunchaFileIgnore() {
         didSet { if fileIgnore != oldValue { services.spotlight.ignore = fileIgnore } }
+    }
+    /// Quicklinks from Settings (`quicklinks`).
+    var quicklinks: [Quicklink] = [] {
+        didSet { if quicklinks != oldValue, isOpen { recompute(keepSelection: true) } }
     }
     /// The basic System Settings panes are listed (`launcha.systemSettings`).
     var systemSettings = false {
@@ -504,6 +525,8 @@ final class LaunchaModel {
             outcome = await opener.openSettingsPane(url, name: row.name)
         case .shortcut(let id):
             outcome = await opener.runShortcut(id: id, name: row.name)
+        case .quicklink(let link, _):
+            outcome = await opener.openQuicklink(link)
         case .app(let url):
             outcome = await opener.openApp(at: url, name: row.name)
         case .file(let url):
@@ -665,6 +688,7 @@ final class LaunchaModel {
         if scheduleEnabled { entries.append(.schedule) }
         if chattaEnabled { entries.append(.chatta) }
         if emojjaEnabled { entries.append(.emojja) }
+        entries.append(contentsOf: quicklinks.enumerated().map { LaunchaEntry.quicklink($1, index: $0) })
         entries.append(contentsOf: microApps.map(LaunchaEntry.micro))
         entries.append(contentsOf: lowkeySites.map(LaunchaEntry.site))
         if systemSettings { entries.append(contentsOf: SystemSettingsPane.all.map(LaunchaEntry.settingsPane)) }

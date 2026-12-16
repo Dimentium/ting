@@ -352,6 +352,32 @@ launcha's editor refuses such a key. Invalid, reserved or duplicate entries prod
 recording a shortcut suspends micro-app hotkeys too. Holding one starts the
 micro-app only once until release.
 
+### Quicklinks
+
+`quicklinks` is an optional list, empty by default. Each entry is a named link
+that launcha finds by its name or alias: a web URL, a deep link such as
+`slack://open`, or the path of a file or folder (`/…` or `~/…`). Text without a
+scheme that looks like a host, such as `github.com/bobuk-io`, opens as `https://`.
+Edit them in Settings › Quicklinks: + adds one, and the table edits name, alias,
+link, the app that opens it and its hotkey in place. In launcha, a quicklink shows
+its hotkey, and Command-Shift-K on it sets or changes the hotkey.
+
+```json
+"quicklinks": [
+  { "name": "Ting", "link": "https://github.com/bobuk-io/ting", "alias": "tr",
+    "openWith": "com.google.Chrome", "hotkey": "ctrl+option+t" },
+  { "name": "Downloads", "link": "~/Downloads" }
+]
+```
+
+This fragment belongs at the top level of `config.json`. Only `link` is
+required. `openWith` is a bundle identifier or the path of an app; without it the
+link opens with its default app. `hotkey` uses the same syntax as `appHotkeys` and
+opens the link without launcha. Both leaders and Ting's own hotkeys are reserved,
+micro-app and window hotkeys win over a quicklink hotkey, and a quicklink hotkey
+wins over an `appHotkeys` entry with the same key; the loser is disabled with a
+validation issue.
+
 ### Micro-app icons
 
 A micro-app shows a terminal symbol in the leader menu and launcha unless it has

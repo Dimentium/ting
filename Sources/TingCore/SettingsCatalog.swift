@@ -1,13 +1,14 @@
 import Foundation
 
 public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
-    case general, activation, bindings, windows, schedule, clipbawd, chatta, emojja, microApps, advanced
+    case general, activation, bindings, quicklinks, windows, schedule, clipbawd, chatta, emojja, microApps, advanced
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .general: "General"
         case .activation: "Keys & Launch"
         case .bindings: "Bindings"
+        case .quicklinks: "Quicklinks"
         case .windows: "Windows"
         case .schedule: "My Schedule"
         case .clipbawd: "Clipbawd"
@@ -22,6 +23,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .general: "gearshape"
         case .activation: "command"
         case .bindings: "keyboard"
+        case .quicklinks: "link"
         case .windows: "rectangle.split.2x1"
         case .schedule: "calendar"
         case .clipbawd: "list.clipboard"
@@ -53,6 +55,7 @@ public enum SettingsCatalog {
         .init(id: "launcha", page: .activation, title: "launcha", keywords: "hotkey double tap interval calculator converter units dates protected folders desktop documents downloads icloud drive cloud search access rank ranking frequent usage switch switching running open apps fuzzy system settings preferences panes wifi bluetooth sound shortcuts automation app shortcut hide toggle second press keyboard layout russian ukrainian cyrillic wrong language files"),
         .init(id: "launcha-ignore", page: .activation, title: "Ignored files", keywords: "launcha file search ignore exclude skip hide patterns glob node_modules pycache gitignore global excludesfile git repository folders"),
         .init(id: "bindings", page: .bindings, title: "Bindings and app shortcuts", keywords: "sequence group application key url open direct hotkey conflict window resize move"),
+        .init(id: "quicklinks", page: .quicklinks, title: "Quicklinks", keywords: "link url bookmark deeplink deep link file folder alias open with browser app hotkey shortcut launcha search"),
         .init(id: "windows", page: .windows, title: "Window management", keywords: "window resize move half quarter third two thirds maximize height width center restore display monitor screen hotkey shortcut gap tile respect stage manager recent apps strip"),
         .init(id: "schedule", page: .schedule, title: "My Schedule calendars", keywords: "calendar events agenda availability free busy daily plan today upcoming permission access select"),
         .init(id: "schedule-hotkey", page: .schedule, title: "My Schedule hotkey", keywords: "schedule calendar agenda open global hotkey shortcut key"),

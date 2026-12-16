@@ -736,6 +736,8 @@ public struct Config: Equatable, Sendable, Codable {
     public var microHotkeys: [MicroShortcut] = []
     /// Micro-app id → icon (`MicroIcon` text), set in Settings; wins over the `icon` key of the file.
     public var microIcons: [String: String] = [:]
+    /// Named links launcha finds by name or alias, with an optional app and hotkey. Older files have none.
+    public var quicklinks: [Quicklink] = []
     public var items: [Item] = []
 
     public init() {}
@@ -761,7 +763,7 @@ public struct Config: Equatable, Sendable, Codable {
         case version, leader, alternateLeader, showDelay, unknownKey, appearance, theme
         case launchAtLogin, showMenuBarIcon, showPanelHeader, textScale, playSound, sound, soundVolume, wakeSoundOutput, extendedKeys
         case launcha, clipbawd, microApps, schedule, chatta, emojja, windowManagement
-        case appHotkeys, appHotkeysToggle, microHotkeys, microIcons, items
+        case appHotkeys, appHotkeysToggle, microHotkeys, microIcons, quicklinks, items
     }
 
     public init(from decoder: Decoder) throws {
@@ -797,6 +799,7 @@ public struct Config: Equatable, Sendable, Codable {
         appHotkeysToggle = try container.decodeIfPresent(Bool.self, forKey: .appHotkeysToggle) ?? defaults.appHotkeysToggle
         microHotkeys = try container.decodeIfPresent([MicroShortcut].self, forKey: .microHotkeys) ?? defaults.microHotkeys
         microIcons = try container.decodeIfPresent([String: String].self, forKey: .microIcons) ?? defaults.microIcons
+        quicklinks = try container.decodeIfPresent([Quicklink].self, forKey: .quicklinks) ?? defaults.quicklinks
         items = try container.decodeIfPresent([Item].self, forKey: .items) ?? defaults.items
     }
 
@@ -833,6 +836,7 @@ public struct Config: Equatable, Sendable, Codable {
         try container.encode(appHotkeysToggle, forKey: .appHotkeysToggle)
         try container.encode(microHotkeys, forKey: .microHotkeys)
         if !microIcons.isEmpty { try container.encode(microIcons, forKey: .microIcons) }
+        if !quicklinks.isEmpty { try container.encode(quicklinks, forKey: .quicklinks) }
         try container.encode(items, forKey: .items)
     }
 }
@@ -944,6 +948,8 @@ public struct ConfigIssue: Equatable, Sendable {
         case windowHotkey
         /// Invalid, reserved or duplicate micro-app hotkey assignment.
         case microHotkey
+        /// Invalid, reserved or duplicate quicklink hotkey assignment.
+        case quicklinkHotkey
     }
 
     public var kind: Kind

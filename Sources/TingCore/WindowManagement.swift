@@ -163,6 +163,8 @@ public enum WindowShortcutRules {
         case window(String)
         case micro(String)
         case application(String)
+        /// The title of the quicklink that holds the key.
+        case quicklink(name: String)
 
         public var description: String {
             switch self {
@@ -176,6 +178,7 @@ public enum WindowShortcutRules {
             case .window(let name): "This key already runs \(name). Choose another shortcut."
             case .micro(let id): "This key already starts the micro-app \(id). Choose another shortcut."
             case .application(let name): "This key already opens \(name). Choose another shortcut."
+            case .quicklink(let name): "This key already opens \(name). Choose another shortcut."
             }
         }
     }
@@ -200,6 +203,7 @@ public enum WindowShortcutRules {
         if let app = config.appHotkeys.first(where: { $0.hotkey == hotkey }) {
             return .application(app.name)
         }
+        if let link = QuicklinkRules.owner(of: hotkey, in: config) { return .quicklink(name: link.title) }
         return nil
     }
 
