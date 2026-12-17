@@ -7,12 +7,14 @@ import BobukSystem
 @MainActor
 @Observable
 final class HotkeyRecording: HotkeyRecordingOwner {
-    /// What the recorded key is for: a Ting key, a local schedule action, a micro-app or a window command.
+    /// What the recorded key is for: a Ting key, a local schedule action, a micro-app, a window command or a layout.
     enum Target: Equatable {
         case launcher(LauncherHotkey)
         case schedule(ScheduleShortcutAction)
         case micro(String)
         case window(WindowCommand)
+        /// A saved window layout, by name.
+        case layout(String)
         /// A quicklink by its index in `Config.quicklinks`; nil for a new one, which gets the key through `onRecord`.
         case quicklink(Int?)
     }
@@ -114,6 +116,7 @@ final class HotkeyRecording: HotkeyRecordingOwner {
         case .schedule(.joinMeeting): "join a meeting"
         case .micro: "start a micro-app"
         case .window: "move a window"
+        case .layout: "restore a window layout"
         case .quicklink: "open a quicklink"
         }
     }
@@ -129,6 +132,8 @@ final class HotkeyRecording: HotkeyRecordingOwner {
             return MicroShortcutRules.problem(for: hotkey, micro: micro, in: config)
         case .window(let command):
             return WindowShortcutRules.problem(for: hotkey, command: command, in: config)?.description
+        case .layout(let name):
+            return WindowLayoutRules.problem(for: hotkey, layout: name, in: config)?.description
         case .quicklink(let index):
             return QuicklinkRules.problem(for: hotkey, at: index, in: config)
         }
@@ -160,6 +165,15 @@ final class HotkeyRecording: HotkeyRecordingOwner {
             }
             return
         }
+        if case .layout(let name) = target {
+            do {
+                try model?.setLayoutHotkey(name, hotkey: hotkey)
+                cancel()
+            } catch {
+                warning = error.localizedDescription
+            }
+            return
+        }
         cancel()
         switch target {
         case .launcher(.leader): model?.setLeader(hotkey)
@@ -172,7 +186,7 @@ final class HotkeyRecording: HotkeyRecordingOwner {
         case .launcher(.windowSwitch): model?.setWindowSwitchHotkey(hotkey)
         case .schedule(let action): model?.setScheduleShortcut(action, hotkey: hotkey)
         case .micro(let micro): model?.setMicroHotkey(hotkey, for: micro)
-        case .window, .quicklink: break
+        case .window, .layout, .quicklink: break
         }
     }
 }

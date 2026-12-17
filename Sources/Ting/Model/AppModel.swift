@@ -28,6 +28,8 @@ final class AppModel {
     private(set) var scheduleHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var windowSwitchHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var windowHotkeyStatuses: [WindowCommand: HotkeyService.Status] = [:]
+    /// The status of each registered layout hotkey, by `WindowLayout.key` of the layout name.
+    private(set) var layoutHotkeyStatuses: [String: HotkeyService.Status] = [:]
     private(set) var loginItemError: String?
     /// Every file of the micro-apps folder, good and broken, by file name.
     private(set) var microApps: [MicroAppEntry] = []
@@ -64,10 +66,13 @@ final class AppModel {
     @ObservationIgnored private var activeAppShortcuts: [AppShortcut] = []
     @ObservationIgnored private var activeMicroShortcuts: [MicroShortcut] = []
     @ObservationIgnored private var activeWindowShortcuts: [WindowShortcut] = []
+    @ObservationIgnored private var activeLayouts: [WindowLayout] = []
     @ObservationIgnored private var activeQuicklinks: [Quicklink] = []
     @ObservationIgnored let leader: LeaderController
     @ObservationIgnored private let runner: ActionRunner
     @ObservationIgnored private let windowManager: WindowManaging
+    /// Captures and restores saved window layouts.
+    @ObservationIgnored let windowLayouts: WindowLayoutService
     @ObservationIgnored private let toast: ToastController
     @ObservationIgnored private let launchaModel: LaunchaModel
     @ObservationIgnored let launcha: LaunchaController
@@ -113,16 +118,20 @@ final class AppModel {
     @ObservationIgnored private let sound = SoundPlayer()
 
     /// `presentsWindows` false: the launchers keep their state but show no window (tests).
-    /// `openWindows` and `accessibilityCheck` replace the windows of this Mac and the Accessibility
-    /// permission (tests); without windows, tests get no window list at all.
+    /// `openWindows`, `layoutService` and `accessibilityCheck` replace the windows of this Mac and
+    /// the Accessibility permission (tests); without windows, tests get no window list at all and
+    /// layouts neither read nor move windows.
     init(presentsWindows: Bool = true, store: ConfigStore? = nil, hotkeys: HotkeyService? = nil,
          clipbawd: ClipbawdHistory? = nil, theme: ThemeStore? = nil, windowManager: WindowManaging? = nil,
          scheduleService: (any ScheduleServing)? = nil, extendedKeys: (() -> ExtendedKeySource?)? = nil,
-         openWindows: OpenWindowsSource? = nil, accessibilityCheck: (() -> Bool)? = nil) {
+         openWindows: OpenWindowsSource? = nil, accessibilityCheck: (() -> Bool)? = nil,
+         layoutService: WindowLayoutService? = nil) {
         self.presentsWindows = presentsWindows
         // Tests (no windows) never read the keyboards or ask for Input Monitoring.
         makeExtendedKeys = extendedKeys ?? (presentsWindows ? { HIDKeyMonitor() } : { nil })
         self.windowManager = windowManager ?? WindowManager()
+        windowLayouts = layoutService
+            ?? WindowLayoutService(system: presentsWindows ? MacWindowLayoutSystem() : NoWindowLayoutSystem())
         let accessCheck = accessibilityCheck ?? { AccessibilityPermission.isTrusted }
         let access = AccessibilityAccess(check: accessCheck)
         self.accessibility = AccessibilityWindowController(access: access, presentsWindow: presentsWindows)
@@ -189,6 +198,8 @@ final class AppModel {
         launchaModel.onOpenWindowSwitch = { [weak self] in self?.openWindowSwitch() }
         windowSwitch.onRequestAccess = { [weak self] in self?.accessibility.show() }
         windowSwitch.onOpenSettings = { [weak self] in self?.openSettingsFromLauncher(page: .windows) }
+        windowLayouts.onToast = { [weak self] message in self?.toast.show(message) }
+        windowLayouts.onAccessibilityNeeded = { [weak self] in self?.accessibility.show() }
         // ⌘+ / ⌘− / ⌘0 in a panel save `textScale`; tests (no windows) never share the hook.
         if presentsWindows {
             PanelTextScale.save = { [weak self] scale in self?.update { $0.textScale = scale } }
@@ -231,13 +242,23 @@ final class AppModel {
             || scheduleHotkeyProblem != nil || !microAppIssues.isEmpty
             || !launcha.chrome.appShortcutProblems.isEmpty || !microHotkeyProblems.isEmpty || !quicklinkHotkeyProblems.isEmpty
             || windowHotkeyStatuses.values.contains { if case .failed = $0 { true } else { false } }
-            || issues.contains { $0.kind == .appHotkey || $0.kind == .microHotkey || $0.kind == .windowHotkey || $0.kind == .quicklinkHotkey }
+            || layoutHotkeyStatuses.values.contains { if case .failed = $0 { true } else { false } }
+            || issues.contains { $0.kind == .appHotkey || $0.kind == .microHotkey || $0.kind == .windowHotkey || $0.kind == .quicklinkHotkey
+                || $0.kind == .layoutHotkey || $0.kind == .layoutName || $0.kind == .unknownLayout }
     }
 
     /// Why a window command's hotkey does not work: invalid, reserved, duplicate or taken by another app.
     func windowHotkeyProblem(_ command: WindowCommand) -> String? {
         if let problem = assignments.windowProblems[command] { return problem }
         if case .failed(let reason) = windowHotkeyStatuses[command] { return reason }
+        return nil
+    }
+
+    /// Why a layout's hotkey does not work: invalid, reserved, taken by a window command or another app.
+    func layoutHotkeyProblem(_ name: String) -> String? {
+        let key = WindowLayout.key(name)
+        if let problem = assignments.layoutProblems[key] { return problem }
+        if case .failed(let reason) = layoutHotkeyStatuses[key] { return reason }
         return nil
     }
 
@@ -326,6 +347,7 @@ final class AppModel {
             case .application: self?.refreshAppShortcutProblems()
             case .micro: self?.refreshMicroShortcutProblems()
             case .window: self?.refreshWindowShortcutProblems()
+            case .layout: self?.refreshLayoutShortcutProblems()
             case .quicklink: self?.refreshQuicklinkShortcutProblems()
             }
         }
@@ -403,6 +425,11 @@ final class AppModel {
         // The user's PATH is read at start (the first load) and again on each load of the folder.
         microStore.onLoad = { UserPATH.refresh() }
         reload()
+        // A binding to a layout that is not in the file does nothing: say so once at launch.
+        let unknownLayouts = issues.filter { $0.kind == .unknownLayout }
+        if let first = unknownLayouts.first {
+            toast.show(unknownLayouts.count == 1 ? first.message : "\(first.message) And \(unknownLayouts.count - 1) more.")
+        }
         store.watch { [weak self] in self?.reload() }
         microStore.watch { [weak self] previous, current in
             self?.applyMicroApps(current)
@@ -436,6 +463,7 @@ final class AppModel {
         refreshMicroShortcutProblems()
         refreshQuicklinkShortcutProblems()
         refreshWindowShortcutProblems()
+        refreshLayoutShortcutProblems()
         hotkeyStatus = hotkeys.status(.leader)
         alternateLeaderStatus = hotkeys.status(.alternateLeader)
         launchaHotkeyStatus = hotkeys.status(.launcha)
@@ -629,6 +657,58 @@ final class AppModel {
         apply(next)
     }
 
+    // MARK: Window layouts
+
+    /// Captures the open windows as the layout `name`. An existing layout of that name (without
+    /// regard to case) gets the new windows and keeps its hotkey; Settings asks first.
+    func saveLayout(named name: String) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw WindowLayoutRules.Problem.emptyName }
+        let captured = try await windowLayouts.capture(name: trimmed)
+        var next = config
+        try WindowLayoutRules.save(captured, in: &next)
+        try store.write(next)
+        configError = nil
+        apply(next)
+    }
+
+    /// Renames a layout and the leader bindings that restore it. A refused name changes nothing.
+    func renameLayout(_ old: String, to new: String) throws {
+        var next = config
+        try WindowLayoutRules.rename(old, to: new, in: &next)
+        guard next != config else { return }
+        try store.write(next)
+        configError = nil
+        apply(next)
+    }
+
+    func deleteLayout(_ name: String) {
+        update { WindowLayoutRules.remove(name, in: &$0) }
+    }
+
+    /// The hotkey of a layout; nil removes it. A refused key keeps the old one.
+    func setLayoutHotkey(_ name: String, hotkey: Hotkey?) throws {
+        var next = config
+        try WindowLayoutRules.assign(hotkey, toLayout: name, in: &next)
+        // The recorder suspends Ting's registrations first. OS conflicts fail without a save.
+        if let hotkey, isRecordingHotkey, let error = hotkeys.checkAvailable(hotkey) {
+            throw NSError(domain: "io.bobuk.ting.layout-shortcuts", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+        }
+        try store.write(next)
+        configError = nil
+        apply(next)
+    }
+
+    /// Restores the layout `name`; an unknown name shows a toast. Tests await the returned task.
+    @discardableResult
+    func restoreLayout(named name: String) -> Task<Void, Never> {
+        guard let layout = config.windowManagement.layout(named: name) else {
+            toast.show(WindowLayoutRules.Problem.notFound(name).description)
+            return Task {}
+        }
+        return Task { [windowLayouts] in _ = await windowLayouts.restore(layout) }
+    }
+
     /// Saves exactly the retained app selected in launcha, never a different bundle-ID match.
     /// A micro-app or a Ting panel takes the key the same way, without a path.
     func setLaunchaShortcut(for row: LaunchaRow, hotkey: Hotkey?) throws {
@@ -666,6 +746,14 @@ final class AppModel {
             statuses[shortcut.command] = hotkeys.status(.window(index))
         }
         if windowHotkeyStatuses != statuses { windowHotkeyStatuses = statuses }
+    }
+
+    private func refreshLayoutShortcutProblems() {
+        var statuses: [String: HotkeyService.Status] = [:]
+        for (index, layout) in activeLayouts.enumerated() {
+            statuses[WindowLayout.key(layout.name)] = hotkeys.status(.layout(index))
+        }
+        if layoutHotkeyStatuses != statuses { layoutHotkeyStatuses = statuses }
     }
 
     private func refreshQuicklinkShortcutProblems() {
@@ -993,6 +1081,7 @@ final class AppModel {
         activeAppShortcuts = active?.applications ?? []
         activeMicroShortcuts = active?.micros ?? []
         activeWindowShortcuts = active?.windows ?? []
+        activeLayouts = active?.layouts ?? []
         activeQuicklinks = active?.quicklinks ?? []
         hotkeys.apply(active)
         if active == nil {
@@ -1007,6 +1096,7 @@ final class AppModel {
         refreshMicroShortcutProblems()
         refreshQuicklinkShortcutProblems()
         refreshWindowShortcutProblems()
+        refreshLayoutShortcutProblems()
         hotkeyStatus = hotkeys.status(.leader)
         alternateLeaderStatus = hotkeys.status(.alternateLeader)
         launchaHotkeyStatus = hotkeys.status(.launcha)
@@ -1028,7 +1118,7 @@ final class AppModel {
         case .emojja: emojjaKey.release()
         case .schedule: scheduleKey.release()
         case .windowSwitch: windowSwitchKey.release()
-        case .application, .micro, .window, .quicklink: break
+        case .application, .micro, .window, .layout, .quicklink: break
         }
     }
 
@@ -1099,6 +1189,16 @@ final class AppModel {
             windowSwitch.close()
             schedule.close()
             DispatchQueue.main.async { [weak self] in self?.runWindowCommand(command) }
+        case .layout(let index):
+            guard !isPaused, !isRecordingHotkey, activeLayouts.indices.contains(index) else { return }
+            let name = activeLayouts[index].name
+            leader.close()
+            launcha.close()
+            clipbawdPanel.close()
+            emojja.close()
+            windowSwitch.close()
+            schedule.close()
+            DispatchQueue.main.async { [weak self] in self?.restoreLayout(named: name) }
         case .launcha:
             guard launchaKey.press(at: time, menuOpen: false, menuOpenAtRoot: false) != .ignored else {
                 return skipPress(slot, "held, previous press \(launchaKey.lastPressAt ?? -1)")
@@ -1235,6 +1335,10 @@ final class AppModel {
             runWindowCommand(command)
             return
         }
+        if case .layout(let name) = item.action {
+            restoreLayout(named: name)
+            return
+        }
         if case .unsupported(let field, let value) = item.action {
             toast.show("\(item.label.isEmpty ? value : item.label) (\(field) \"\(value)\") needs a newer Ting.")
             return
@@ -1243,7 +1347,7 @@ final class AppModel {
         // A path is how launcha's index names an app without a bundle ID too.
         case .app(let target): Item.appPath(target).map { "app-path:" + $0 } ?? LaunchaCandidate.app(bundleID: target, name: "").id
         case .url(let url): LaunchaCandidate.url(url, name: "").id
-        case .group, .micro, .open, .window, .unsupported: nil
+        case .group, .micro, .open, .window, .layout, .unsupported: nil
         }
         let activated = runner.activateRunning(item)
         Task {

@@ -99,6 +99,9 @@ public enum QuicklinkRules {
         if let window = config.windowManagement.shortcuts.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already runs \(window.command.title)."
         }
+        if let layout = WindowLayoutRules.owner(of: hotkey, in: config) {
+            return "\(hotkey.display) already restores layout \(layout.name)."
+        }
         if let app = config.appHotkeys.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already opens \(app.name)."
         }

@@ -185,6 +185,7 @@ private struct Row: View {
         case .micro(let id): return id
         case .open(let panel): return panel.rawValue
         case .window(let command): return command.title
+        case .layout(let name): return name
         case .unsupported(_, let value): return value
         }
     }
@@ -208,6 +209,7 @@ private struct Row: View {
         case .micro: "play"
         case .open: "arrow.right"
         case .window: "rectangle.inset.filled"
+        case .layout: "rectangle.3.group"
         case .unsupported: "exclamationmark.triangle"
         }
     }

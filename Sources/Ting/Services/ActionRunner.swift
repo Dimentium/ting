@@ -124,8 +124,8 @@ final class ActionRunner: LaunchaOpening {
     /// Runs a selecta binding.
     func run(_ item: Item) async -> LaunchOutcome {
         switch item.action {
-        case .group, .micro, .open, .window, .unsupported:
-            // Micro-app, panel and window bindings run in `AppModel`, not here; unsupported ones never.
+        case .group, .micro, .open, .window, .layout, .unsupported:
+            // Micro-app, panel, window and layout bindings run in `AppModel`, not here; unsupported ones never.
             return .failed
         case .app(let bundleID):
             let name = item.label.isEmpty ? bundleID : item.label

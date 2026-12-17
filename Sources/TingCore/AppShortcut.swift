@@ -25,7 +25,7 @@ public struct AppShortcut: Equatable, Sendable, Codable, Identifiable {
 
 public enum AppShortcutRules {
     public enum Problem: Error, Equatable, Sendable, CustomStringConvertible {
-        case invalidKey, invalidTarget, leader, launcha, clipbawd, chatta, emojja, schedule, windowSwitch, micro, window(String), quicklink(name: String)
+        case invalidKey, invalidTarget, leader, launcha, clipbawd, chatta, emojja, schedule, windowSwitch, micro, window(String), layout(String), quicklink(name: String)
 
         public var description: String {
             switch self {
@@ -40,18 +40,20 @@ public enum AppShortcutRules {
             case .windowSwitch: "This key is reserved for Switch Window. Choose another shortcut."
             case .micro: "This key starts a micro-app. Choose another shortcut."
             case .window(let name): "This key already runs \(name). Choose another shortcut."
+            case .layout(let name): WindowLayoutRules.conflict(layout: name)
             case .quicklink(let name): "This key already opens \(name). Choose another shortcut."
             }
         }
     }
 
-    /// Reserved keys, micro-app, window-command and quicklink hotkeys always win over apps.
+    /// Reserved keys, micro-app, window-command, layout and quicklink hotkeys always win over apps.
     public static func problem(for hotkey: Hotkey, in config: Config) -> Problem? {
         if let reserved = reservedProblem(for: hotkey, in: config) { return reserved }
         if config.microHotkeys.contains(where: { $0.hasTarget && $0.hotkey == hotkey }) { return .micro }
         if let shortcut = config.windowManagement.shortcuts.first(where: { $0.hotkey == hotkey }) {
             return .window(shortcut.command.title)
         }
+        if let layout = WindowLayoutRules.owner(of: hotkey, in: config) { return .layout(layout.name) }
         if let link = QuicklinkRules.owner(of: hotkey, in: config) { return .quicklink(name: link.title) }
         return nil
     }

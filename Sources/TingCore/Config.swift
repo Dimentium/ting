@@ -22,6 +22,9 @@ public struct Item: Equatable, Sendable, Codable {
         case open(TingPanel)
         /// Move or resize the focused macOS window.
         case window(WindowCommand)
+        /// Restore the saved window layout with this name (`WindowLayout`). An older Ting keeps
+        /// it as unsupported.
+        case layout(String)
         /// An action this Ting does not know, such as a window command or a panel from a newer
         /// Ting: `field` is its JSON key, `value` its text. It does not run, and is saved unchanged.
         case unsupported(field: String, value: String)
@@ -54,6 +57,9 @@ public struct Item: Equatable, Sendable, Codable {
     public static func window(_ key: String, _ label: String, _ command: WindowCommand) -> Item {
         Item(key: key, label: label, action: .window(command))
     }
+    public static func layout(_ key: String, _ label: String, _ name: String) -> Item {
+        Item(key: key, label: label, action: .layout(name))
+    }
 
     public var isGroup: Bool {
         if case .group = action { return true }
@@ -66,8 +72,9 @@ public struct Item: Equatable, Sendable, Codable {
     }
 
     // JSON: {"key": "a", "label": "Apps", "items": [...]} | {..., "app": "com.x"} | {..., "url": "https://..."}
-    // | {..., "micro": "format-json"} | {..., "open": "clipbawd"} | {..., "window": "left-half"}.
-    // Decoding: exactly one of "items"/"app"/"url"/"micro"/"open" must be present; "key" is normalized with
+    // | {..., "micro": "format-json"} | {..., "open": "clipbawd"} | {..., "window": "left-half"}
+    // | {..., "layout": "work-laptop"}.
+    // Decoding: exactly one of "items"/"app"/"url"/"micro"/"open"/"window"/"layout" must be present; "key" is normalized with
     // SequenceKey.normalize ("A" → "a"); an invalid key or a wrong number of action fields throws
     // DecodingError.dataCorrupted. "label" is optional and defaults to "".
     // Unknown fields are ignored, except that an item without a known action field keeps its one
@@ -91,14 +98,15 @@ public struct Item: Equatable, Sendable, Codable {
         let window = try container.decodeIfPresent(String.self, forKey: .window).map { value in
             WindowCommand(rawValue: value).map(Action.window) ?? .unsupported(field: "window", value: value)
         }
+        let layout = try container.decodeIfPresent(String.self, forKey: .layout)
         var actions: [Action] = [items.map(Action.group), app.map(Action.app), url.map(Action.url), micro.map(Action.micro),
-                                 open, window]
+                                 open, window, layout.map(Action.layout)]
             .compactMap { $0 }
         if actions.isEmpty, let other = try Self.unknownAction(in: decoder) { actions = [other] }
         guard actions.count == 1, let action = actions.first else {
             throw DecodingError.dataCorrupted(DecodingError.Context(
                 codingPath: container.codingPath,
-                debugDescription: "Item \"\(rawKey)\" needs exactly one of \"items\", \"app\", \"url\", \"micro\", \"open\" or \"window\"."))
+                debugDescription: "Item \"\(rawKey)\" needs exactly one of \"items\", \"app\", \"url\", \"micro\", \"open\", \"window\" or \"layout\"."))
         }
         self.key = key
         self.label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
@@ -116,6 +124,7 @@ public struct Item: Equatable, Sendable, Codable {
         case .micro(let id): try container.encode(id, forKey: .micro)
         case .open(let panel): try container.encode(panel, forKey: .open)
         case .window(let command): try container.encode(command, forKey: .window)
+        case .layout(let name): try container.encode(name, forKey: .layout)
         case .unsupported(let field, let value):
             var other = encoder.container(keyedBy: AnyItemKey.self)
             try other.encode(value, forKey: AnyItemKey(field))
@@ -134,7 +143,7 @@ public struct Item: Equatable, Sendable, Codable {
     }
 
     private enum ItemCodingKeys: String, CodingKey {
-        case key, label, items, app, url, micro, open, window
+        case key, label, items, app, url, micro, open, window, layout
     }
 
     private struct AnyItemKey: CodingKey {
@@ -497,6 +506,9 @@ public enum ScheduleShortcutRules {
         if let window = config.windowManagement.shortcuts.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already runs \(window.command.title)."
         }
+        if let layout = WindowLayoutRules.owner(of: hotkey, in: config) {
+            return "\(hotkey.display) already restores layout \(layout.name)."
+        }
         if let app = config.appHotkeys.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already opens \(app.name)."
         }
@@ -703,7 +715,7 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
 /// "appearance", "launchAtLogin", "showMenuBarIcon", "showPanelHeader", "textScale", "playSound", "extendedKeys",
 /// "sound", "soundVolume", "wakeSoundOutput", "launcha" (`LaunchaSettings`), "clipbawd" (`ClipbawdSettings`),
 /// "microApps" (`MicroAppsSettings`), "schedule" (`ScheduleSettings`), "chatta" (`ChattaSettings`),
-/// "emojja" (`EmojjaSettings`), "windowSwitch" (`WindowSwitchSettings`), "windowManagement" (`WindowManagementSettings`), "appHotkeys", "appHotkeysToggle", "microHotkeys", "microIcons", "items".
+/// "emojja" (`EmojjaSettings`), "windowSwitch" (`WindowSwitchSettings`), "windowManagement" (`WindowManagementSettings`, with its "layouts"), "appHotkeys", "appHotkeysToggle", "microHotkeys", "microIcons", "items".
 /// Every key is optional when decoding; a missing key takes the default below.
 public struct Config: Equatable, Sendable, Codable {
     public static let currentVersion = 1
@@ -990,6 +1002,12 @@ public struct ConfigIssue: Equatable, Sendable {
         case microHotkey
         /// Invalid, reserved or duplicate quicklink hotkey assignment.
         case quicklinkHotkey
+        /// A window layout without a name, or with the name of an earlier layout: it is ignored.
+        case layoutName
+        /// Invalid, reserved or duplicate window layout hotkey assignment.
+        case layoutHotkey
+        /// A binding restores a layout that does not exist.
+        case unknownLayout
     }
 
     public var kind: Kind
@@ -1013,7 +1031,18 @@ public enum ConfigValidator {
 
     public static func bindingIssues(in config: Config) -> [ConfigIssue] {
         var issues: [ConfigIssue] = []
-        validate(config.items, prefix: [], into: &issues)
+        var layoutNames: Set<String> = []
+        for (position, layout) in config.windowManagement.layouts.enumerated() {
+            let key = WindowLayout.key(layout.name)
+            if key.isEmpty {
+                issues.append(ConfigIssue(kind: .layoutName, sequence: [],
+                                          message: "Window layout \(position + 1) has no name. It is ignored."))
+            } else if !layoutNames.insert(key).inserted {
+                issues.append(ConfigIssue(kind: .layoutName, sequence: [],
+                                          message: "There is more than one layout named \(layout.name). Only the first one works."))
+            }
+        }
+        validate(config.items, prefix: [], layouts: layoutNames, into: &issues)
         for shortcut in config.windowManagement.unsupportedShortcuts {
             issues.append(ConfigIssue(kind: .needsNewerTing, sequence: [],
                                       message: "The window shortcut \(shortcut.hotkey.display) (\"\(shortcut.command)\") needs a newer Ting. It is kept but does not run."))
@@ -1021,7 +1050,7 @@ public enum ConfigValidator {
         return issues
     }
 
-    private static func validate(_ items: [Item], prefix: [String], into issues: inout [ConfigIssue]) {
+    private static func validate(_ items: [Item], prefix: [String], layouts: Set<String>, into issues: inout [ConfigIssue]) {
         var seen: Set<String> = []
         for item in items {
             let sequence = prefix + [item.key]
@@ -1032,7 +1061,7 @@ public enum ConfigValidator {
             }
             switch item.action {
             case .group(let children):
-                validate(children, prefix: sequence, into: &issues)
+                validate(children, prefix: sequence, layouts: layouts, into: &issues)
             case .app(let bundleID):
                 if bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     issues.append(ConfigIssue(kind: .emptyTarget, sequence: sequence, message: "\(name) has no application."))
@@ -1045,6 +1074,11 @@ public enum ConfigValidator {
                 }
             case .open, .window:
                 break
+            case .layout(let layout):
+                if !layouts.contains(WindowLayout.key(layout)) {
+                    issues.append(ConfigIssue(kind: .unknownLayout, sequence: sequence,
+                                              message: "No layout named \(layout) for \(name)."))
+                }
             case .unsupported(let field, let value):
                 issues.append(ConfigIssue(kind: .needsNewerTing, sequence: sequence,
                                           message: "\(name) (\(field) \"\(value)\") needs a newer Ting. It is kept but does not run."))
