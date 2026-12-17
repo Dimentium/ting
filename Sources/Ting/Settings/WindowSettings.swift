@@ -45,6 +45,15 @@ struct WindowSettingsView: View {
             } header: { SettingsSectionTitle("Layout") }
             .id("windows")
 
+            Section {
+                LabeledContent("Hotkey") { WindowSwitchHotkeyField() }
+                Text("Lists the open windows of every app: type to filter, ↑↓ to choose, Return to switch. "
+                    + "It needs Accessibility. Windows on another Space or in full screen show as one row per app, which goes to that app.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } header: { SettingsSectionTitle("Switch Window") }
+            .id("window-switch")
+
             commandSection("Halves", commands: [.leftHalf, .rightHalf, .topHalf, .bottomHalf])
             commandSection("Quarters", commands: [.topLeftQuarter, .topRightQuarter,
                                                    .bottomLeftQuarter, .bottomRightQuarter])

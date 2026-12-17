@@ -26,6 +26,7 @@ final class AppModel {
     private(set) var chattaHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var emojjaHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var scheduleHotkeyStatus: HotkeyService.Status = .inactive
+    private(set) var windowSwitchHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var windowHotkeyStatuses: [WindowCommand: HotkeyService.Status] = [:]
     private(set) var loginItemError: String?
     /// Every file of the micro-apps folder, good and broken, by file name.
@@ -77,6 +78,8 @@ final class AppModel {
     @ObservationIgnored let schedule: ScheduleController
     /// The emoji and symbols picker.
     @ObservationIgnored let emojja: EmojjaController
+    /// Switch Window: the open windows of other apps.
+    @ObservationIgnored let windowSwitch: WindowSwitchController
     @ObservationIgnored private(set) lazy var chatta = ChattaController(
         theme: theme,
         configURL: store.url,
@@ -105,18 +108,27 @@ final class AppModel {
     @ObservationIgnored private let systemEvents = SystemEventMonitor()
     @ObservationIgnored private var emojjaKey = LeaderDoubleTap(isEnabled: false)
     @ObservationIgnored private var scheduleKey = LeaderDoubleTap(isEnabled: false)
+    @ObservationIgnored private var windowSwitchKey = LeaderDoubleTap(isEnabled: false)
     @ObservationIgnored private lazy var recordingGate = HotkeyRecordingGate { [weak self] in self?.setRecordingHotkey($0) }
     @ObservationIgnored private let sound = SoundPlayer()
 
     /// `presentsWindows` false: the launchers keep their state but show no window (tests).
+    /// `openWindows` and `accessibilityCheck` replace the windows of this Mac and the Accessibility
+    /// permission (tests); without windows, tests get no window list at all.
     init(presentsWindows: Bool = true, store: ConfigStore? = nil, hotkeys: HotkeyService? = nil,
          clipbawd: ClipbawdHistory? = nil, theme: ThemeStore? = nil, windowManager: WindowManaging? = nil,
-         scheduleService: (any ScheduleServing)? = nil, extendedKeys: (() -> ExtendedKeySource?)? = nil) {
+         scheduleService: (any ScheduleServing)? = nil, extendedKeys: (() -> ExtendedKeySource?)? = nil,
+         openWindows: OpenWindowsSource? = nil, accessibilityCheck: (() -> Bool)? = nil) {
         self.presentsWindows = presentsWindows
         // Tests (no windows) never read the keyboards or ask for Input Monitoring.
         makeExtendedKeys = extendedKeys ?? (presentsWindows ? { HIDKeyMonitor() } : { nil })
         self.windowManager = windowManager ?? WindowManager()
-        self.accessibility = AccessibilityWindowController(presentsWindow: presentsWindows)
+        let accessCheck = accessibilityCheck ?? { AccessibilityPermission.isTrusted }
+        let access = AccessibilityAccess(check: accessCheck)
+        self.accessibility = AccessibilityWindowController(access: access, presentsWindow: presentsWindows)
+        // Tests (no windows) never read the person's windows.
+        let windowSource = openWindows ?? (presentsWindows ? SystemOpenWindows() : NoOpenWindows())
+        windowSwitch = WindowSwitchController(source: windowSource, access: access, presentsWindow: presentsWindows)
         if let theme {
             self.theme = theme
         } else if presentsWindows {
@@ -160,7 +172,8 @@ final class AppModel {
             lowkeySites: { lowkey.refresh(); return lowkey.sites },
             shortcuts: listShortcuts,
             // Tests (no windows) never read the person's running apps.
-            runningAppIDs: presentsWindows ? { LaunchaModel.runningAppIDs() } : { LaunchaRunningApps() })
+            runningAppIDs: presentsWindows ? { LaunchaModel.runningAppIDs() } : { LaunchaRunningApps() },
+            windows: windowSource, windowsAccess: accessCheck)
         launcha = LaunchaController(model: launchaModel, presentsWindow: presentsWindows)
         launcha.onBeginShortcutRecording = { [weak self] owner in self?.beginHotkeyRecording(owner) }
         launcha.onEndShortcutRecording = { [weak self] owner in self?.endHotkeyRecording(owner) }
@@ -173,6 +186,9 @@ final class AppModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.syncConfigFromTheme() }
         }
+        launchaModel.onOpenWindowSwitch = { [weak self] in self?.openWindowSwitch() }
+        windowSwitch.onRequestAccess = { [weak self] in self?.accessibility.show() }
+        windowSwitch.onOpenSettings = { [weak self] in self?.openSettingsFromLauncher(page: .windows) }
         // ⌘+ / ⌘− / ⌘0 in a panel save `textScale`; tests (no windows) never share the hook.
         if presentsWindows {
             PanelTextScale.save = { [weak self] scale in self?.update { $0.textScale = scale } }
@@ -211,7 +227,7 @@ final class AppModel {
     /// The menu-bar item shows its problem mark.
     var needsAttention: Bool {
         configError != nil || hotkeyProblem != nil || launchaHotkeyProblem != nil || clipbawdHotkeyProblem != nil
-            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil
+            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil || windowSwitchHotkeyProblem != nil
             || scheduleHotkeyProblem != nil || !microAppIssues.isEmpty
             || !launcha.chrome.appShortcutProblems.isEmpty || !microHotkeyProblems.isEmpty || !quicklinkHotkeyProblems.isEmpty
             || windowHotkeyStatuses.values.contains { if case .failed = $0 { true } else { false } }
@@ -272,6 +288,17 @@ final class AppModel {
         }
     }
 
+    /// Why the Switch Window hotkey does not work: invalid, the same as another Ting key, or taken.
+    var windowSwitchHotkeyProblem: String? {
+        if let issue = issues.first(where: { $0.kind == .invalidWindowSwitchHotkey || $0.kind == .windowSwitchHotkeyConflict }) {
+            return issue.message
+        }
+        switch windowSwitchHotkeyStatus {
+        case .failed(let reason): return reason
+        case .inactive, .active: return nil
+        }
+    }
+
     /// Why the My Schedule hotkey does not work: invalid, the same as another Ting key, or taken.
     var scheduleHotkeyProblem: String? {
         if let issue = issues.first(where: { $0.kind == .invalidScheduleHotkey || $0.kind == .scheduleHotkeyConflict }) {
@@ -295,6 +322,7 @@ final class AppModel {
             case .chatta: self?.chattaHotkeyStatus = status
             case .emojja: self?.emojjaHotkeyStatus = status
             case .schedule: self?.scheduleHotkeyStatus = status
+            case .windowSwitch: self?.windowSwitchHotkeyStatus = status
             case .application: self?.refreshAppShortcutProblems()
             case .micro: self?.refreshMicroShortcutProblems()
             case .window: self?.refreshWindowShortcutProblems()
@@ -399,6 +427,7 @@ final class AppModel {
         leader.recover()
         launcha.recover()
         clipbawdPanel.recover()
+        windowSwitch.close()
         launchaKey.forgetKeys()
         clipbawdKey.forgetKeys()
         chattaKey.forgetKeys()
@@ -524,6 +553,11 @@ final class AppModel {
     /// nil removes the emojja hotkey.
     func setEmojjaHotkey(_ hotkey: Hotkey?) {
         update { $0.emojja.hotkey = hotkey }
+    }
+
+    /// nil removes the Switch Window hotkey.
+    func setWindowSwitchHotkey(_ hotkey: Hotkey?) {
+        update { $0.windowSwitch.hotkey = hotkey }
     }
 
     /// nil removes the My Schedule hotkey.
@@ -706,6 +740,7 @@ final class AppModel {
         leader.close()
         clipbawdPanel.close()
         emojja.close()
+        windowSwitch.close()
         schedule.close()
         launcha.open()
     }
@@ -720,6 +755,7 @@ final class AppModel {
         launcha.close()
         schedule.close()
         emojja.close()
+        windowSwitch.close()
         clipbawdPanel.open()
     }
 
@@ -729,6 +765,7 @@ final class AppModel {
         launcha.close()
         clipbawdPanel.close()
         emojja.close()
+        windowSwitch.close()
         schedule.open()
     }
 
@@ -738,7 +775,19 @@ final class AppModel {
         launcha.close()
         clipbawdPanel.close()
         schedule.close()
+        windowSwitch.close()
         emojja.open()
+    }
+
+    /// Switch Window: the list of open windows.
+    func openWindowSwitch() {
+        guard !isPaused, !isRecordingHotkey else { return }
+        leader.close()
+        launcha.close()
+        clipbawdPanel.close()
+        emojja.close()
+        schedule.close()
+        windowSwitch.open()
     }
 
     func openChatta(mode: ChattaMode? = nil) {
@@ -747,6 +796,7 @@ final class AppModel {
         launcha.close()
         clipbawdPanel.close()
         emojja.close()
+        windowSwitch.close()
         schedule.close()
         chatta.open(mode: mode)
     }
@@ -757,6 +807,7 @@ final class AppModel {
         launcha.close()
         clipbawdPanel.close()
         emojja.close()
+        windowSwitch.close()
         schedule.close()
         if let page {
             settingsPageOpener(page)
@@ -906,6 +957,8 @@ final class AppModel {
         launchaModel.scheduleEnabled = true
         launchaModel.chattaEnabled = true
         launchaModel.emojjaEnabled = true
+        launchaModel.windowSwitchEnabled = true
+        windowSwitch.configure(next)
         clipbawd.configure(next.clipbawd)
         schedule.configure(next)
         clipbawdPanel.configure(next)
@@ -946,6 +999,7 @@ final class AppModel {
             leader.close()
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.close()
             if isPaused || launcha.chrome.shortcutEditor == nil { launcha.close() }
         }
@@ -960,6 +1014,7 @@ final class AppModel {
         chattaHotkeyStatus = hotkeys.status(.chatta)
         emojjaHotkeyStatus = hotkeys.status(.emojja)
         scheduleHotkeyStatus = hotkeys.status(.schedule)
+        windowSwitchHotkeyStatus = hotkeys.status(.windowSwitch)
     }
 
     func hotkeyReleased(_ slot: HotkeyService.Slot) {
@@ -972,6 +1027,7 @@ final class AppModel {
         case .chatta: chattaKey.release()
         case .emojja: emojjaKey.release()
         case .schedule: scheduleKey.release()
+        case .windowSwitch: windowSwitchKey.release()
         case .application, .micro, .window, .quicklink: break
         }
     }
@@ -987,10 +1043,11 @@ final class AppModel {
         case .leader, .alternateLeader:
             // The leader switches from launcha back to selecta. A repeat of a held leader
             // is ignored and leaves launcha open.
-            leader.leaderPressed(at: time, source: slot == .leader ? .leader : .alternateLeader) { [launcha, clipbawdPanel, emojja, schedule] in
+            leader.leaderPressed(at: time, source: slot == .leader ? .leader : .alternateLeader) { [launcha, clipbawdPanel, emojja, schedule, windowSwitch] in
                 if launcha.isOpen { launcha.close() }
                 clipbawdPanel.close()
                 emojja.close()
+                windowSwitch.close()
                 schedule.close()
             }
         case .application(let index):
@@ -1000,6 +1057,7 @@ final class AppModel {
             launcha.close()
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.close()
             let url = URL(fileURLWithPath: shortcut.path)
             if config.appHotkeysToggle, runner.hideIfFrontmost(url) { return }
@@ -1013,6 +1071,7 @@ final class AppModel {
             launcha.close()
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.close()
             // The app in front keeps the keyboard, so `context` and `output.to: [app]` work as from the leader.
             // A second press closes the flow it opened.
@@ -1024,6 +1083,7 @@ final class AppModel {
             launcha.close()
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.close()
             Task { [runner, launchaModel] in
                 let outcome = await runner.openQuicklink(link)
@@ -1036,6 +1096,7 @@ final class AppModel {
             launcha.close()
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.close()
             DispatchQueue.main.async { [weak self] in self?.runWindowCommand(command) }
         case .launcha:
@@ -1045,6 +1106,7 @@ final class AppModel {
             if leader.isOpen { leader.close() }
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.close()
             launcha.toggle()
         case .clipbawd:
@@ -1056,6 +1118,7 @@ final class AppModel {
             if leader.isOpen { leader.close() }
             if launcha.isOpen { launcha.close() }
             schedule.close()
+            windowSwitch.close()
             clipbawdPanel.toggle()
         case .chatta:
             guard !isPaused, !isRecordingHotkey else { return }
@@ -1066,6 +1129,7 @@ final class AppModel {
             if launcha.isOpen { launcha.close() }
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.close()
             chatta.toggle()
         case .emojja:
@@ -1075,6 +1139,7 @@ final class AppModel {
             if launcha.isOpen { launcha.close() }
             clipbawdPanel.close()
             schedule.close()
+            windowSwitch.close()
             emojja.toggle()
         case .schedule:
             guard !isPaused, !isRecordingHotkey,
@@ -1083,7 +1148,17 @@ final class AppModel {
             if launcha.isOpen { launcha.close() }
             clipbawdPanel.close()
             emojja.close()
+            windowSwitch.close()
             schedule.toggle()
+        case .windowSwitch:
+            guard !isPaused, !isRecordingHotkey,
+                  windowSwitchKey.press(at: time, menuOpen: false, menuOpenAtRoot: false) != .ignored else { return }
+            if leader.isOpen { leader.close() }
+            if launcha.isOpen { launcha.close() }
+            clipbawdPanel.close()
+            emojja.close()
+            schedule.close()
+            windowSwitch.toggle()
         }
     }
 
@@ -1098,6 +1173,7 @@ final class AppModel {
         launcha.suspendKeys()
         clipbawdPanel.suspendKeys()
         emojja.suspendKeys()
+        windowSwitch.suspendKeys()
         schedule.suspendKeys()
     }
 
@@ -1108,6 +1184,7 @@ final class AppModel {
         launcha.resumeKeys()
         clipbawdPanel.resumeKeys()
         emojja.resumeKeys()
+        windowSwitch.resumeKeys()
         schedule.resumeKeys()
     }
 
@@ -1149,6 +1226,7 @@ final class AppModel {
                 case .schedule: self?.openSchedule()
                 case .chatta: self?.openChatta()
                 case .emojja: self?.openEmojja()
+                case .windows: self?.openWindowSwitch()
                 }
             }
             return

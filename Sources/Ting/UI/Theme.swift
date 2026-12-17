@@ -316,6 +316,7 @@ extension TingPanel {
         case .schedule: "calendar"
         case .chatta: "sparkles"
         case .emojja: "face.smiling"
+        case .windows: "macwindow.on.rectangle"
         }
     }
 }

@@ -177,6 +177,7 @@ final class LaunchaController: NSObject {
         model.calculator = config.launcha.calculator
         model.converter = config.launcha.converter
         model.systemSettings = config.launcha.systemSettings
+        model.windowsEnabled = config.launcha.windows
         model.shortcutsEnabled = config.launcha.shortcuts
         model.quicklinks = config.quicklinks
         model.runningApps = config.launcha.runningApps

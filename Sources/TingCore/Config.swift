@@ -3,6 +3,8 @@ import Foundation
 /// A Ting window a binding can open.
 public enum TingPanel: String, Equatable, Sendable, Codable, CaseIterable {
     case launcha, clipbawd, schedule, chatta, emojja
+    /// Switch Window: search and switch the open windows. An older Ting keeps it as unsupported.
+    case windows
 }
 
 /// One binding: a key and what it does.
@@ -16,7 +18,7 @@ public struct Item: Equatable, Sendable, Codable {
         case url(String)
         /// A micro-app id, e.g. "format-json". The micro-app does not have to be loaded.
         case micro(String)
-        /// A Ting window: launcha, clipbawd, schedule, chatta or emojja.
+        /// A Ting window: launcha, clipbawd, schedule, chatta, emojja or windows (Switch Window).
         case open(TingPanel)
         /// Move or resize the focused macOS window.
         case window(WindowCommand)
@@ -165,7 +167,7 @@ public enum RunningAppsOrder: String, Codable, Sendable, CaseIterable {
 /// Launcha settings: the name search panel.
 /// JSON: {"hotkey": Hotkey string or null, "doubleTap": Bool, "doubleTapWindow": seconds, "calculator": Bool,
 ///       "converter": Bool, "appSwitching": Bool, "runningApps": "higher" | "lower" | "any",
-///       "ignore": [gitignore line], "respectGitignore": Bool, "fileLayoutSwap": Bool, ...}.
+///       "ignore": [gitignore line], "respectGitignore": Bool, "fileLayoutSwap": Bool, "windows": Bool, ...}.
 /// Every key is optional when decoding; a missing key takes the default below.
 public struct LaunchaSettings: Equatable, Sendable, Codable {
     /// Allowed range of `doubleTapWindow`. Decoding clamps to it.
@@ -200,11 +202,14 @@ public struct LaunchaSettings: Equatable, Sendable, Codable {
     /// Lists the shortcuts of the Shortcuts app and runs them. Off by default: listing starts
     /// `shortcuts list` on every launcha open.
     public var shortcuts: Bool = false
+    /// Lists open windows whose title or app matches the query, below the apps. On by default;
+    /// needs Accessibility, and without it launcha never reads windows.
+    public var windows: Bool = true
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case hotkey, doubleTap, doubleTapWindow, calculator, converter, appSwitching, runningApps, ignore, respectGitignore, fileLayoutSwap, systemSettings, shortcuts
+        case hotkey, doubleTap, doubleTapWindow, calculator, converter, appSwitching, runningApps, ignore, respectGitignore, fileLayoutSwap, systemSettings, shortcuts, windows
     }
 
     public init(from decoder: Decoder) throws {
@@ -225,6 +230,7 @@ public struct LaunchaSettings: Equatable, Sendable, Codable {
         fileLayoutSwap = try container.decodeIfPresent(Bool.self, forKey: .fileLayoutSwap) ?? defaults.fileLayoutSwap
         systemSettings = try container.decodeIfPresent(Bool.self, forKey: .systemSettings) ?? defaults.systemSettings
         shortcuts = try container.decodeIfPresent(Bool.self, forKey: .shortcuts) ?? defaults.shortcuts
+        windows = try container.decodeIfPresent(Bool.self, forKey: .windows) ?? defaults.windows
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -245,6 +251,7 @@ public struct LaunchaSettings: Equatable, Sendable, Codable {
         try container.encode(fileLayoutSwap, forKey: .fileLayoutSwap)
         try container.encode(systemSettings, forKey: .systemSettings)
         try container.encode(shortcuts, forKey: .shortcuts)
+        try container.encode(windows, forKey: .windows)
     }
 }
 
@@ -386,6 +393,31 @@ public struct ChattaSettings: Equatable, Sendable, Codable {
         try container.encode(allowTools, forKey: .allowTools)
         try container.encode(textScale, forKey: .textScale)
         try container.encode(sendKey, forKey: .sendKey)
+    }
+}
+
+/// Switch Window settings: the list of open windows.
+/// JSON: {"hotkey": Hotkey string or null}. Every key is optional; a missing key takes the default.
+public struct WindowSwitchSettings: Equatable, Sendable, Codable {
+    /// Global hotkey that opens Switch Window. nil (default) means none.
+    public var hotkey: Hotkey? = nil
+
+    public init() {}
+
+    private enum CodingKeys: String, CodingKey { case hotkey }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        hotkey = try container.decodeIfPresent(Hotkey.self, forKey: .hotkey)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if let hotkey {
+            try container.encode(hotkey, forKey: .hotkey)
+        } else {
+            try container.encodeNil(forKey: .hotkey)
+        }
     }
 }
 
@@ -671,7 +703,7 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
 /// "appearance", "launchAtLogin", "showMenuBarIcon", "showPanelHeader", "textScale", "playSound", "extendedKeys",
 /// "sound", "soundVolume", "wakeSoundOutput", "launcha" (`LaunchaSettings`), "clipbawd" (`ClipbawdSettings`),
 /// "microApps" (`MicroAppsSettings`), "schedule" (`ScheduleSettings`), "chatta" (`ChattaSettings`),
-/// "emojja" (`EmojjaSettings`), "windowManagement" (`WindowManagementSettings`), "appHotkeys", "appHotkeysToggle", "microHotkeys", "microIcons", "items".
+/// "emojja" (`EmojjaSettings`), "windowSwitch" (`WindowSwitchSettings`), "windowManagement" (`WindowManagementSettings`), "appHotkeys", "appHotkeysToggle", "microHotkeys", "microIcons", "items".
 /// Every key is optional when decoding; a missing key takes the default below.
 public struct Config: Equatable, Sendable, Codable {
     public static let currentVersion = 1
@@ -725,6 +757,8 @@ public struct Config: Equatable, Sendable, Codable {
     public var chatta: ChattaSettings = ChattaSettings()
     /// Emojja settings. Older files without "emojja" get the defaults.
     public var emojja: EmojjaSettings = EmojjaSettings()
+    /// Switch Window settings. Older files without "windowSwitch" get the defaults.
+    public var windowSwitch: WindowSwitchSettings = WindowSwitchSettings()
     /// Focused-window commands, gaps and direct hotkeys. Older files get the defaults.
     public var windowManagement: WindowManagementSettings = WindowManagementSettings()
     /// Direct global shortcuts assigned from launcha; older files default to none.
@@ -762,7 +796,7 @@ public struct Config: Equatable, Sendable, Codable {
     private enum ConfigCodingKeys: String, CodingKey {
         case version, leader, alternateLeader, showDelay, unknownKey, appearance, theme
         case launchAtLogin, showMenuBarIcon, showPanelHeader, textScale, playSound, sound, soundVolume, wakeSoundOutput, extendedKeys
-        case launcha, clipbawd, microApps, schedule, chatta, emojja, windowManagement
+        case launcha, clipbawd, microApps, schedule, chatta, emojja, windowSwitch, windowManagement
         case appHotkeys, appHotkeysToggle, microHotkeys, microIcons, quicklinks, items
     }
 
@@ -793,6 +827,7 @@ public struct Config: Equatable, Sendable, Codable {
         schedule = try container.decodeIfPresent(ScheduleSettings.self, forKey: .schedule) ?? defaults.schedule
         chatta = try container.decodeIfPresent(ChattaSettings.self, forKey: .chatta) ?? defaults.chatta
         emojja = try container.decodeIfPresent(EmojjaSettings.self, forKey: .emojja) ?? defaults.emojja
+        windowSwitch = try container.decodeIfPresent(WindowSwitchSettings.self, forKey: .windowSwitch) ?? defaults.windowSwitch
         windowManagement = try container.decodeIfPresent(WindowManagementSettings.self, forKey: .windowManagement)
             ?? defaults.windowManagement
         appHotkeys = try container.decodeIfPresent([AppShortcut].self, forKey: .appHotkeys) ?? defaults.appHotkeys
@@ -831,6 +866,7 @@ public struct Config: Equatable, Sendable, Codable {
         try container.encode(schedule, forKey: .schedule)
         try container.encode(chatta, forKey: .chatta)
         try container.encode(emojja, forKey: .emojja)
+        try container.encode(windowSwitch, forKey: .windowSwitch)
         try container.encode(windowManagement, forKey: .windowManagement)
         try container.encode(appHotkeys, forKey: .appHotkeys)
         try container.encode(appHotkeysToggle, forKey: .appHotkeysToggle)
@@ -938,6 +974,10 @@ public struct ConfigIssue: Equatable, Sendable {
         case invalidEmojjaHotkey
         /// The emojja hotkey conflicts with another reserved launcher hotkey.
         case emojjaHotkeyConflict
+        /// The Switch Window hotkey is not `isValid`.
+        case invalidWindowSwitchHotkey
+        /// The Switch Window hotkey conflicts with another reserved launcher hotkey.
+        case windowSwitchHotkeyConflict
         /// The My Schedule hotkey is not `isValid`.
         case invalidScheduleHotkey
         /// The My Schedule hotkey conflicts with another reserved launcher hotkey.
