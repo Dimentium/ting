@@ -54,7 +54,7 @@ public struct LaunchaCandidate: Hashable, Sendable, Identifiable {
         for binding in BindingTree.flatten(items) {
             let candidate: LaunchaCandidate
             switch binding.item.action {
-            case .group, .micro, .open, .window, .unsupported: continue
+            case .group, .micro, .open, .window, .layout, .unsupported: continue
             case .app(let bundleID):
                 if let path = Item.appPath(bundleID) {
                     // As launcha's index names an app without a bundle ID.

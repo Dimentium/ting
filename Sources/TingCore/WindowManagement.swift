@@ -120,10 +120,12 @@ public struct WindowManagementSettings: Equatable, Codable, Sendable {
     public var shortcuts: [WindowShortcut] = []
     /// Entries of "shortcuts" with a command from a newer Ting; written after `shortcuts`.
     public var unsupportedShortcuts: [UnsupportedWindowShortcut] = []
+    /// Saved window layouts (`WindowLayout`), in Settings order. Written only when not empty.
+    public var layouts: [WindowLayout] = []
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case gap, respectStageManager, shortcuts }
+    private enum CodingKeys: String, CodingKey { case gap, respectStageManager, shortcuts, layouts }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -140,6 +142,7 @@ public struct WindowManagementSettings: Equatable, Codable, Sendable {
                 unsupportedShortcuts.append(entry)
             }
         }
+        layouts = try container.decodeIfPresent([WindowLayout].self, forKey: .layouts) ?? defaults.layouts
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -148,6 +151,7 @@ public struct WindowManagementSettings: Equatable, Codable, Sendable {
         try container.encode(respectStageManager, forKey: .respectStageManager)
         let kept = shortcuts.map { UnsupportedWindowShortcut(command: $0.command.rawValue, hotkey: $0.hotkey) }
         try container.encode(kept + unsupportedShortcuts, forKey: .shortcuts)
+        if !layouts.isEmpty { try container.encode(layouts, forKey: .layouts) }
     }
 }
 
@@ -162,6 +166,8 @@ public enum WindowShortcutRules {
         case schedule
         case windowSwitch
         case window(String)
+        /// The name of the layout that holds the key.
+        case layout(String)
         case micro(String)
         case application(String)
         /// The title of the quicklink that holds the key.
@@ -178,6 +184,7 @@ public enum WindowShortcutRules {
             case .schedule: "This key is reserved for My Schedule. Choose another shortcut."
             case .windowSwitch: "This key is reserved for Switch Window. Choose another shortcut."
             case .window(let name): "This key already runs \(name). Choose another shortcut."
+            case .layout(let name): WindowLayoutRules.conflict(layout: name)
             case .micro(let id): "This key already starts the micro-app \(id). Choose another shortcut."
             case .application(let name): "This key already opens \(name). Choose another shortcut."
             case .quicklink(let name): "This key already opens \(name). Choose another shortcut."
@@ -200,6 +207,7 @@ public enum WindowShortcutRules {
         if let existing = config.windowManagement.shortcuts.first(where: { $0.command != command && $0.hotkey == hotkey }) {
             return .window(existing.command.title)
         }
+        if let layout = WindowLayoutRules.owner(of: hotkey, in: config) { return .layout(layout.name) }
         if let micro = config.microHotkeys.first(where: { $0.hasTarget && $0.hotkey == hotkey }) {
             return .micro(micro.micro)
         }

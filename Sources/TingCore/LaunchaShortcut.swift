@@ -54,6 +54,9 @@ public enum LaunchaShortcuts {
         if let window = config.windowManagement.shortcuts.first(where: { $0.hotkey == hotkey }) {
             return "\(hotkey.display) already runs \(window.command.title)."
         }
+        if let layout = WindowLayoutRules.owner(of: hotkey, in: config) {
+            return "\(hotkey.display) already restores layout \(layout.name)."
+        }
         if let other = config.quicklinks.indices.first(where: { config.quicklinks[$0].hotkey == hotkey && target != .quicklink($0) }) {
             return "\(hotkey.display) already opens \(config.quicklinks[other].title)."
         }

@@ -60,8 +60,9 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   a value that starts with `/` or `~` is a path), `url` (any URL,
   including schemes such as `raycast://`), `micro` (a micro-app id), `open`
   (a Ting window: `"launcha"`, `"clipbawd"`, `"schedule"`, `"chatta"`, `"emojja"` or `"windows"`,
-  [Switch Window](#switch-window); an older Ting keeps a window it does not know and does not run it) or `window`
-  (a focused-window command such as `"left-half"`, see [Window management](#window-management)).
+  [Switch Window](#switch-window); an older Ting keeps a window it does not know and does not run it), `window`
+  (a focused-window command such as `"left-half"`, see [Window management](#window-management)) or `layout`
+  (the name of a saved window layout, see [Window layouts](#window-layouts)).
 - `key`: any key except Esc, Delete, Forward Delete and the arrows, which move
   through the menu: a lower-case Latin letter or digit, a sign of the Latin layout
   (`-`, `=`, `[`, `]`, `;`, `'`, `,`, `.`, `/`, `\`, `` ` ``), `space`, `return`, `tab`,
@@ -153,7 +154,8 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   [Switch Window](#switch-window); it is in **Settings › Windows › Switch Window**),
   `windowManagement` (`{"gap": 0, "respectStageManager": false, "shortcuts": []}`; `gap` is 0–64 points
   at display edges and between adjacent tiles; each shortcut has a `command` and a `hotkey`, see
-  [Window management](#window-management)). The Clipbawd, Chatta, Emojja and Switch Window hotkeys cannot match either
+  [Window management](#window-management); `layouts` holds the saved window layouts and is written
+  only when there is one, see [Window layouts](#window-layouts)). The Clipbawd, Chatta, Emojja and Switch Window hotkeys cannot match either
   leader or another launcher hotkey. Clipbawd (while enabled), My Schedule, Chatta and Emojja are also searchable by name in launcha. My Schedule uses up/down to select events and Return to open a recognized meeting link found in the EventKit URL, location or notes; raw notes and event contents are not stored. Drag any edge or corner of the My Schedule panel to resize it, as any window; Ting remembers the size. ⌘+, ⌘− and ⌘0 there change the text, as in Chatta; the panel widens only when it is narrower than 600 points times the text scale.
 - Approved micro-app templates can read `${clipboard[-1]}` (newest history entry), `${clipboard[-2]}`, etc. The snapshot is fixed at run start. Pass history to shell through `env:`; never interpolate it into code. Disabled/unavailable history, images, videos and missing entries fail explicitly. Files yield newline-separated paths. The headless runner has no session history.
 
@@ -476,6 +478,82 @@ window in this app session. Previous/next display preserves size when it fits an
 are not controlled. A window hotkey cannot reuse a leader, launcher or micro-app hotkey, and an
 `appHotkeys` entry with the same key is disabled. In a hand-written file, a micro-app hotkey wins over
 a window hotkey with the same key, which is then disabled; both editors refuse such a key. Pausing Ting or recording a shortcut suspends window hotkeys too.
+
+#### Window layouts
+
+A layout is a named set of window places: which app, which of its windows, on which display and
+where. **Settings › Windows › Layouts › Save Current Windows…** captures the windows that are open
+now; each row there renames the layout in place, records its hotkey, **Update**s it with the
+windows open now, or deletes it. Saving under a name that exists (in any case) asks first and
+keeps the layout's hotkey. Layouts need Accessibility, as window commands do.
+
+```json
+"windowManagement": {
+  "layouts": [
+    {
+      "name": "work-laptop",
+      "hotkey": "ctrl+option+1",
+      "windows": [
+        {
+          "app": "com.google.Chrome",
+          "title": "Inbox",
+          "index": 0,
+          "display": { "uuid": "37D8832A-2D66-02CA-B9F7-8F30A301B230", "name": "Studio Display", "width": 2560, "height": 1440 },
+          "frame": { "x": 0, "y": 0, "width": 0.5, "height": 1 }
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `name` is not empty and unique without regard to case. A second layout with the same name, or
+  one without a name, is ignored and reported as a problem of the config.
+- `hotkey` is optional. A layout hotkey cannot reuse a leader, launcher, micro-app or window
+  command key; in a hand-written file a micro-app or a window command on the same key wins and the
+  layout's hotkey is disabled with a warning. A layout key wins over a quicklink or an
+  `appHotkeys` entry with the same key. The editors refuse a key that another of them holds:
+  «This key already restores layout work-laptop». Pausing Ting or recording a shortcut suspends
+  layout hotkeys too.
+- Each window has `app` (bundle identifier), `title` (when saved; may be empty), `index` (its
+  position among the app's standard windows in the Accessibility list), `display` (`uuid`, `name`
+  and the `width` and `height` of the whole display in points) and `frame`: fractions 0…1 of that
+  display's visible area (without the menu bar and the Dock), `y` measured from the top. A window
+  partly off its display keeps fractions below 0 or above 1.
+
+A leader binding restores a layout by name:
+
+```json
+{ "key": "1", "label": "Work laptop", "layout": "work-laptop" }
+```
+
+In **Settings › Bindings** it is **+ › Window › Layout**. A binding to a name that has no layout
+does nothing and is reported at launch: `No layout named …`. Renaming a layout in Settings renames
+it in its bindings too. An older Ting keeps a `layout` binding and does not run it.
+
+What a restore does:
+
+- **Capture** saves every standard window of every regular app, except Ting and hidden apps.
+  Minimized and full-screen windows and windows on other Spaces are left out, and so is an app that
+  does not answer within 2 seconds. A window belongs to the display it overlaps most.
+- **Matching** is per app. First a saved window takes the open window with exactly its title
+  (not empty); each open window is used once, and equal titles pair in index order. Then the
+  saved windows left take the open windows left, both in ascending `index` order.
+- **Display**: the display with the same `uuid`, else one with the same `name` and size, else the
+  main display. The frame is the display's visible area times the fractions; the gap and Respect
+  Stage Manager do not apply. When an app refuses the size, the window keeps its position and is
+  moved inside the display.
+- Matched windows are un-minimized and hidden apps unhidden. Ting does not change focus, does not
+  activate apps and leaves windows that are not in the layout alone.
+- **Launch wait**: apps that are not running start at once, all together, without coming to the
+  front. Ting looks for their windows for up to 10 seconds from the start of the restore and places
+  each one as it appears. Windows of apps that already run are placed at once.
+- When something fails, one toast says all of it, for example `work-laptop: Xcode is not
+  installed; Google Chrome opened 1 of 3 windows`. A full success shows nothing.
+
+Out of scope: URLs, files and launch arguments, browser tabs, editing frames in Settings, other
+Spaces and full-screen windows, creating windows that are missing and closing windows outside the
+layout.
 
 ## Changing the config
 

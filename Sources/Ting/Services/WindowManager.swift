@@ -127,7 +127,8 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
         }
         let primaryTop = primary.frame.maxY
         let current = WindowCoordinates.appKitRect(from: accessibilityFrame, primaryTop: primaryTop)
-        guard let screenIndex = displayIndex(containing: current, among: displays) else {
+        guard let screenIndex = WindowDisplays.indexOfLargestOverlap(windowRect(current),
+                                                                     among: displays.map { windowRect($0.frame) }) else {
             throw WindowManagementError.operationFailed
         }
         let screen = displays[screenIndex]
@@ -176,6 +177,20 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
             if !hadRestoreFrame { forget(identity) }
             throw error
         }
+    }
+
+    /// Puts a window of a saved layout at `appKitFrame`: un-minimizes it, then sets the frame as
+    /// window commands do. When the app keeps a larger size, the window keeps its position and is
+    /// clamped inside `visibleFrame` (`WindowGeometry.fittedOrigin`, no gap).
+    func place(_ window: AXUIElement, pid: pid_t, appKitFrame: CGRect, visibleFrame: CGRect,
+               primaryTop: CGFloat) throws {
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application, Self.messagingTimeout)
+        AXUIElementSetMessagingTimeout(window, Self.messagingTimeout)
+        if attribute(window, kAXMinimizedAttribute) as? Bool == true {
+            AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        }
+        try setFrame(appKitFrame, of: window, in: application, primaryTop: primaryTop, layout: (visibleFrame, 0))
     }
 
     private func savedFrame(for identity: WindowIdentity) -> CGRect? {
@@ -297,15 +312,6 @@ final class WindowAccessibilityWorker: @unchecked Sendable {
     private func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
         guard let value = attribute(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return unsafeDowncast(value, to: AXUIElement.self)
-    }
-
-    private func displayIndex(containing window: CGRect, among displays: [WindowDisplay]) -> Int? {
-        displays.indices.max { intersectionArea(window, displays[$0].frame) < intersectionArea(window, displays[$1].frame) }
-    }
-
-    private func intersectionArea(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
-        let intersection = lhs.intersection(rhs)
-        return intersection.isNull ? 0 : intersection.width * intersection.height
     }
 
     private func windowRect(_ rect: CGRect) -> WindowRect {

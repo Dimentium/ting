@@ -68,6 +68,16 @@ struct BindingsSettings: View {
                         ForEach(WindowCommand.allCases) { command in
                             Button(command.title) { add(.window("", command.title, command)) }
                         }
+                        Divider()
+                        Menu("Layout") {
+                            let layouts = model.config.windowManagement.activeLayouts
+                            if layouts.isEmpty {
+                                Text("No saved layouts. Save one in Settings › Windows.")
+                            }
+                            ForEach(layouts) { layout in
+                                Button(layout.name) { add(.layout("", layout.name, layout.name)) }
+                            }
+                        }
                     }
                     if model.lowkey.isInstalled {
                         Menu("lowkey") {
@@ -200,11 +210,35 @@ struct BindingsSettings: View {
             .labelsHidden()
             .controlSize(.small)
             .accessibilityLabel("Window command for \(row.item.label)")
+        case .layout(let name):
+            layoutPicker(row, name: name)
         case .unsupported(let field, let value):
             Label("\(field) \"\(value)\" needs a newer Ting", systemImage: "exclamationmark.triangle")
                 .font(.system(size: 12)).foregroundStyle(Color.tingAmber)
                 .help("Ting keeps this binding in the file but cannot run it. A newer Ting can.")
         }
+    }
+
+    /// The saved layouts; a name that has no layout stays in the list, marked, until another one is picked.
+    private func layoutPicker(_ row: BindingRow, name: String) -> some View {
+        let names = model.config.windowManagement.activeLayouts.map(\.name)
+        let current = names.first { WindowLayout.key($0) == WindowLayout.key(name) }
+        return Picker("Layout", selection: Binding(
+            get: { current ?? name },
+            set: { next in
+                guard WindowLayout.key(next) != WindowLayout.key(name) else { return }
+                model.updateBinding(at: row.sequence) { item in
+                    // A label that only repeated the old layout's name follows the new one.
+                    if item.label.isEmpty || WindowLayout.key(item.label) == WindowLayout.key(name) { item.label = next }
+                    item.action = .layout(next)
+                }
+            })) {
+            if current == nil { Text("\(name) (missing)").tag(name) }
+            ForEach(names, id: \.self) { Text($0).tag($0) }
+        }
+        .labelsHidden()
+        .controlSize(.small)
+        .accessibilityLabel("Window layout for \(row.item.label)")
     }
 
     private func microIcon(_ item: Item) -> MicroIcon? {
@@ -247,6 +281,7 @@ struct BindingsSettings: View {
         case .micro(let id): id
         case .open(let panel): panel.rawValue
         case .window(let command): command.title
+        case .layout(let name): name
         case .unsupported(_, let value): value
         }
     }
@@ -261,7 +296,7 @@ struct BindingsSettings: View {
                 set: { text in
                     model.updateBinding(at: row.sequence) { item in
                         switch item.action {
-                        case .group, .open, .window, .unsupported: break
+                        case .group, .open, .window, .layout, .unsupported: break
                         case .app: item.action = .app(text)
                         case .url: item.action = .url(text)
                         case .micro: item.action = .micro(text)

@@ -56,7 +56,7 @@ public enum SettingsCatalog {
         .init(id: "launcha-ignore", page: .activation, title: "Ignored files", keywords: "launcha file search ignore exclude skip hide patterns glob node_modules pycache gitignore global excludesfile git repository folders"),
         .init(id: "bindings", page: .bindings, title: "Bindings and app shortcuts", keywords: "sequence group application key url open direct hotkey conflict window resize move"),
         .init(id: "quicklinks", page: .quicklinks, title: "Quicklinks", keywords: "link url bookmark deeplink deep link file folder alias open with browser app hotkey shortcut launcha search"),
-        .init(id: "windows", page: .windows, title: "Window management", keywords: "window resize move half quarter third two thirds maximize height width center restore display monitor screen hotkey shortcut gap tile respect stage manager recent apps strip"),
+        .init(id: "windows", page: .windows, title: "Window management", keywords: "window resize move half quarter third two thirds maximize height width center restore display monitor screen hotkey shortcut gap tile respect stage manager recent apps strip layout layouts profile save restore arrangement"),
         .init(id: "window-switch", page: .windows, title: "Switch Window", keywords: "switch window windows open list search find raise focus minimized spaces hotkey shortcut accessibility"),
         .init(id: "schedule", page: .schedule, title: "My Schedule calendars", keywords: "calendar events agenda availability free busy daily plan today upcoming permission access select"),
         .init(id: "schedule-hotkey", page: .schedule, title: "My Schedule hotkey", keywords: "schedule calendar agenda open global hotkey shortcut key"),
