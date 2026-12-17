@@ -91,6 +91,39 @@ final class ScheduleServiceTests: XCTestCase {
         XCTAssertEqual(loadCount, 1)
     }
 
+    func testDraggingOnlyTheBottomEdgeKeepsTheStandardWidthAfterZoomReset() throws {
+        _ = NSApplication.shared
+        let suiteName = "ting.schedule.test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let previous = PanelTextScale.ting.value
+        let previousSave = PanelTextScale.save
+        defer { PanelTextScale.ting.value = previous; PanelTextScale.save = previousSave }
+        PanelTextScale.save = { _ in }
+        PanelTextScale.ting.value = 2
+
+        let service = FakeScheduleService(data: ScheduleData(access: .fullAccess, calendars: [calendar]))
+        let controller = ScheduleController(model: ScheduleModel(service: service), presentsWindow: false, defaults: defaults)
+        let screen = NSRect(x: 0, y: 0, width: 3_000, height: 2_000)
+        let panel = controller.makePanel()
+        controller.place(panel, in: screen)
+        XCTAssertEqual(panel.frame.size, CGSize(width: 1_200, height: 680))
+        XCTAssertNil(defaults.array(forKey: "scheduleCardSize"))
+
+        NotificationCenter.default.post(name: NSWindow.willStartLiveResizeNotification, object: panel)
+        var frame = panel.frame
+        frame.size.height = 800
+        panel.setFrame(frame, display: false)
+        NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: panel)
+        XCTAssertEqual(defaults.array(forKey: "scheduleCardSize") as? [Double], [600, 800])
+
+        PanelTextScale.ting.value = 1
+        controller.open()
+        controller.close()
+        controller.place(panel, in: screen)
+        XCTAssertEqual(panel.frame.size, CGSize(width: 600, height: 800))
+    }
+
     func testOffscreenControllerOwnsNoWindowAndClosesCleanly() async {
         let service = FakeScheduleService(data: ScheduleData(access: .fullAccess, calendars: [calendar]))
         let controller = ScheduleController(model: ScheduleModel(service: service), presentsWindow: false)

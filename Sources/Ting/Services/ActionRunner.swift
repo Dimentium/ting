@@ -16,6 +16,8 @@ protocol LaunchaOpening: AnyObject {
     func openSettingsPane(_ url: URL, name: String) async -> LaunchOutcome
     /// Starts a shortcut of the Shortcuts app by its identifier, without waiting for it to finish.
     func runShortcut(id: String, name: String) async -> LaunchOutcome
+    /// Opens a quicklink with its app, or with the default app of its link.
+    func openQuicklink(_ link: Quicklink) async -> LaunchOutcome
     /// Shows the item in Finder. Never counts as a launch.
     func reveal(_ url: URL) -> LaunchOutcome
 }
@@ -24,6 +26,7 @@ extension LaunchaOpening {
     func openLowkeySite(_ url: URL, name: String) async -> LaunchOutcome { .failed }
     func openSettingsPane(_ url: URL, name: String) async -> LaunchOutcome { .failed }
     func runShortcut(id: String, name: String) async -> LaunchOutcome { .failed }
+    func openQuicklink(_ link: Quicklink) async -> LaunchOutcome { .failed }
 }
 
 @MainActor
@@ -246,6 +249,31 @@ final class ActionRunner: LaunchaOpening {
     func reveal(_ url: URL) -> LaunchOutcome {
         NSWorkspace.shared.activateFileViewerSelecting([url])
         return .revealed
+    }
+
+    func openQuicklink(_ link: Quicklink) async -> LaunchOutcome {
+        onPlaySound?()
+        guard let url = link.url else {
+            onError?("\(link.title): invalid link \(link.link)")
+            return .failed
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        do {
+            if let app = link.openWith {
+                guard let appURL = Self.appURL(app) else {
+                    onError?("\(link.title): app not found (\(app))")
+                    return .failed
+                }
+                _ = try await NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration)
+            } else {
+                _ = try await NSWorkspace.shared.open(url, configuration: configuration)
+            }
+            return .opened
+        } catch {
+            onError?("\(link.title): \(error.localizedDescription)")
+            return .failed
+        }
     }
 
     private func openURL(_ text: String, label: String) -> LaunchOutcome {

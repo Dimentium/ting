@@ -25,6 +25,7 @@ final class AppModel {
     private(set) var clipbawdHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var chattaHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var emojjaHotkeyStatus: HotkeyService.Status = .inactive
+    private(set) var scheduleHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var windowHotkeyStatuses: [WindowCommand: HotkeyService.Status] = [:]
     private(set) var loginItemError: String?
     /// Every file of the micro-apps folder, good and broken, by file name.
@@ -33,6 +34,8 @@ final class AppModel {
     private(set) var microAppIssues: [MicroAppIssue] = []
     /// Micro-app hotkeys macOS refused, such as a key another app holds, by micro-app id.
     private(set) var microHotkeyProblems: [String: String] = [:]
+    /// Quicklink hotkeys macOS refused, by hotkey.
+    private(set) var quicklinkHotkeyProblems: [Hotkey: String] = [:]
     /// Session-only: the leader is off while paused.
     var isPaused = false {
         didSet { applyHotkey() }
@@ -60,6 +63,7 @@ final class AppModel {
     @ObservationIgnored private var activeAppShortcuts: [AppShortcut] = []
     @ObservationIgnored private var activeMicroShortcuts: [MicroShortcut] = []
     @ObservationIgnored private var activeWindowShortcuts: [WindowShortcut] = []
+    @ObservationIgnored private var activeQuicklinks: [Quicklink] = []
     @ObservationIgnored let leader: LeaderController
     @ObservationIgnored private let runner: ActionRunner
     @ObservationIgnored private let windowManager: WindowManaging
@@ -100,6 +104,7 @@ final class AppModel {
     /// Sleep, wake, locks and screen changes, for the log.
     @ObservationIgnored private let systemEvents = SystemEventMonitor()
     @ObservationIgnored private var emojjaKey = LeaderDoubleTap(isEnabled: false)
+    @ObservationIgnored private var scheduleKey = LeaderDoubleTap(isEnabled: false)
     @ObservationIgnored private lazy var recordingGate = HotkeyRecordingGate { [weak self] in self?.setRecordingHotkey($0) }
     @ObservationIgnored private let sound = SoundPlayer()
 
@@ -206,10 +211,11 @@ final class AppModel {
     /// The menu-bar item shows its problem mark.
     var needsAttention: Bool {
         configError != nil || hotkeyProblem != nil || launchaHotkeyProblem != nil || clipbawdHotkeyProblem != nil
-            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil || !microAppIssues.isEmpty
-            || !launcha.chrome.appShortcutProblems.isEmpty || !microHotkeyProblems.isEmpty
+            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil
+            || scheduleHotkeyProblem != nil || !microAppIssues.isEmpty
+            || !launcha.chrome.appShortcutProblems.isEmpty || !microHotkeyProblems.isEmpty || !quicklinkHotkeyProblems.isEmpty
             || windowHotkeyStatuses.values.contains { if case .failed = $0 { true } else { false } }
-            || issues.contains { $0.kind == .appHotkey || $0.kind == .microHotkey || $0.kind == .windowHotkey }
+            || issues.contains { $0.kind == .appHotkey || $0.kind == .microHotkey || $0.kind == .windowHotkey || $0.kind == .quicklinkHotkey }
     }
 
     /// Why a window command's hotkey does not work: invalid, reserved, duplicate or taken by another app.
@@ -266,6 +272,17 @@ final class AppModel {
         }
     }
 
+    /// Why the My Schedule hotkey does not work: invalid, the same as another Ting key, or taken.
+    var scheduleHotkeyProblem: String? {
+        if let issue = issues.first(where: { $0.kind == .invalidScheduleHotkey || $0.kind == .scheduleHotkeyConflict }) {
+            return issue.message
+        }
+        switch scheduleHotkeyStatus {
+        case .failed(let reason): return reason
+        case .inactive, .active: return nil
+        }
+    }
+
     // MARK: Lifecycle
 
     func start() {
@@ -277,9 +294,11 @@ final class AppModel {
             case .clipbawd: self?.clipbawdHotkeyStatus = status
             case .chatta: self?.chattaHotkeyStatus = status
             case .emojja: self?.emojjaHotkeyStatus = status
+            case .schedule: self?.scheduleHotkeyStatus = status
             case .application: self?.refreshAppShortcutProblems()
             case .micro: self?.refreshMicroShortcutProblems()
             case .window: self?.refreshWindowShortcutProblems()
+            case .quicklink: self?.refreshQuicklinkShortcutProblems()
             }
         }
         hotkeys.onPress = { [weak self] slot, time in self?.hotkeyPressed(slot, at: time) }
@@ -386,6 +405,7 @@ final class AppModel {
         hotkeys.reregisterAll()
         refreshAppShortcutProblems()
         refreshMicroShortcutProblems()
+        refreshQuicklinkShortcutProblems()
         refreshWindowShortcutProblems()
         hotkeyStatus = hotkeys.status(.leader)
         alternateLeaderStatus = hotkeys.status(.alternateLeader)
@@ -506,6 +526,48 @@ final class AppModel {
         update { $0.emojja.hotkey = hotkey }
     }
 
+    /// nil removes the My Schedule hotkey.
+    func setScheduleHotkey(_ hotkey: Hotkey?) {
+        update { $0.schedule.hotkey = hotkey }
+    }
+
+    /// Adds a quicklink at the end. A hotkey that is taken throws, and nothing is saved.
+    func addQuicklink(_ link: Quicklink) throws {
+        var next = config
+        next.quicklinks.append(Quicklink(name: link.name, link: link.link, alias: link.alias, openWith: link.openWith))
+        try QuicklinkRules.assign(link.hotkey, at: next.quicklinks.count - 1, in: &next)
+        try store.write(next)
+        configError = nil
+        apply(next)
+    }
+
+    /// Changes the quicklink at `index`; its hotkey is set only through `setQuicklinkHotkey`.
+    func updateQuicklink(at index: Int, _ change: (inout Quicklink) -> Void) {
+        update { config in
+            guard config.quicklinks.indices.contains(index) else { return }
+            let hotkey = config.quicklinks[index].hotkey
+            change(&config.quicklinks[index])
+            config.quicklinks[index].hotkey = hotkey
+        }
+    }
+
+    func removeQuicklinks(at indices: IndexSet) {
+        update { $0.quicklinks.remove(atOffsets: indices) }
+    }
+
+    /// The hotkey of the quicklink at `index`; nil removes it. A refused key keeps the old one.
+    func setQuicklinkHotkey(_ hotkey: Hotkey?, at index: Int) throws {
+        var next = config
+        try QuicklinkRules.assign(hotkey, at: index, in: &next)
+        // The recorder suspends Ting's registrations first. OS conflicts fail without a save.
+        if let hotkey, isRecordingHotkey, let error = hotkeys.checkAvailable(hotkey) {
+            throw NSError(domain: "io.bobuk.ting.quicklinks", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+        }
+        try store.write(next)
+        configError = nil
+        apply(next)
+    }
+
     /// The one hotkey of a micro-app, set in Settings; nil removes it.
     func setMicroHotkey(_ hotkey: Hotkey?, for micro: String) {
         update { MicroShortcutRules.assign(hotkey, to: micro, in: &$0) }
@@ -570,6 +632,14 @@ final class AppModel {
             statuses[shortcut.command] = hotkeys.status(.window(index))
         }
         if windowHotkeyStatuses != statuses { windowHotkeyStatuses = statuses }
+    }
+
+    private func refreshQuicklinkShortcutProblems() {
+        var problems: [Hotkey: String] = [:]
+        for (index, link) in activeQuicklinks.enumerated() {
+            if let hotkey = link.hotkey, case .failed(let reason) = hotkeys.status(.quicklink(index)) { problems[hotkey] = reason }
+        }
+        if quicklinkHotkeyProblems != problems { quicklinkHotkeyProblems = problems }
     }
 
     private func refreshMicroShortcutProblems() {
@@ -870,6 +940,7 @@ final class AppModel {
         activeAppShortcuts = active?.applications ?? []
         activeMicroShortcuts = active?.micros ?? []
         activeWindowShortcuts = active?.windows ?? []
+        activeQuicklinks = active?.quicklinks ?? []
         hotkeys.apply(active)
         if active == nil {
             leader.close()
@@ -880,6 +951,7 @@ final class AppModel {
         }
         refreshAppShortcutProblems()
         refreshMicroShortcutProblems()
+        refreshQuicklinkShortcutProblems()
         refreshWindowShortcutProblems()
         hotkeyStatus = hotkeys.status(.leader)
         alternateLeaderStatus = hotkeys.status(.alternateLeader)
@@ -887,6 +959,7 @@ final class AppModel {
         clipbawdHotkeyStatus = hotkeys.status(.clipbawd)
         chattaHotkeyStatus = hotkeys.status(.chatta)
         emojjaHotkeyStatus = hotkeys.status(.emojja)
+        scheduleHotkeyStatus = hotkeys.status(.schedule)
     }
 
     func hotkeyReleased(_ slot: HotkeyService.Slot) {
@@ -898,7 +971,8 @@ final class AppModel {
         case .clipbawd: clipbawdKey.release()
         case .chatta: chattaKey.release()
         case .emojja: emojjaKey.release()
-        case .application, .micro, .window: break
+        case .schedule: scheduleKey.release()
+        case .application, .micro, .window, .quicklink: break
         }
     }
 
@@ -943,6 +1017,18 @@ final class AppModel {
             // The app in front keeps the keyboard, so `context` and `output.to: [app]` work as from the leader.
             // A second press closes the flow it opened.
             microFlow.toggle(id: activeMicroShortcuts[index].micro)
+        case .quicklink(let index):
+            guard !isPaused, !isRecordingHotkey, activeQuicklinks.indices.contains(index) else { return }
+            let link = activeQuicklinks[index]
+            leader.close()
+            launcha.close()
+            clipbawdPanel.close()
+            emojja.close()
+            schedule.close()
+            Task { [runner, launchaModel] in
+                let outcome = await runner.openQuicklink(link)
+                await launchaModel.record(outcome, id: link.candidate.id)
+            }
         case .window(let index):
             guard !isPaused, !isRecordingHotkey, activeWindowShortcuts.indices.contains(index) else { return }
             let command = activeWindowShortcuts[index].command
@@ -990,6 +1076,14 @@ final class AppModel {
             clipbawdPanel.close()
             schedule.close()
             emojja.toggle()
+        case .schedule:
+            guard !isPaused, !isRecordingHotkey,
+                  scheduleKey.press(at: time, menuOpen: false, menuOpenAtRoot: false) != .ignored else { return }
+            if leader.isOpen { leader.close() }
+            if launcha.isOpen { launcha.close() }
+            clipbawdPanel.close()
+            emojja.close()
+            schedule.toggle()
         }
     }
 
@@ -1085,10 +1179,10 @@ final class AppModel {
     /// window explains it; other failures show a toast. Tests await the returned task.
     @discardableResult
     func runWindowCommand(_ command: WindowCommand) -> Task<Void, Never> {
-        let gap = config.windowManagement.gap
+        let settings = config.windowManagement
         return Task { [weak self, windowManager] in
             do {
-                try await windowManager.run(command, gap: gap)
+                try await windowManager.run(command, gap: settings.gap, respectStageManager: settings.respectStageManager)
             } catch WindowManagementError.accessibility {
                 self?.accessibility.show()
             } catch {

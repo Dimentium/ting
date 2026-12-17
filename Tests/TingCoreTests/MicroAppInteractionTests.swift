@@ -65,6 +65,28 @@ final class MicroAppInteractionTests: XCTestCase {
         }
     }
 
+    func testChooseAcceptsAnEmptyPromptButAskDoesNot() throws {
+        let source = """
+        format: ting.microapp/2
+        description: A list without a heading.
+        input: none
+        steps:
+          - choose: ""
+        """
+        let app = try MicroAppChecker.check(source, fileName: "test.yaml").get()
+        guard case .choose(let prompt, _) = app.steps[0].action else { return XCTFail("not choose") }
+        XCTAssertEqual(prompt, try MicroAppTemplate.parse("").get())
+        guard case .failure = MicroAppChecker.check(source.replacingOccurrences(of: "choose", with: "ask"), fileName: "test.yaml") else {
+            return XCTFail("accepted an empty ask prompt")
+        }
+    }
+
+    func testChoicesReadAnOptionalCopyText() throws {
+        let choices = try MicroAppInteraction.choices(from: #"[{"title": "Docs", "value": "v", "copy": "https://example.com"}, {"title": "Plain", "value": "p"}]"#)
+        XCTAssertEqual(choices.map(\.copy), ["https://example.com", nil])
+        XCTAssertThrowsError(try MicroAppInteraction.choices(from: #"[{"title": "Docs", "value": "v", "copy": 1}]"#))
+    }
+
     func testFilterChoicesRanksTitleMatchesAboveSubtitleMatches() {
         let choices = [
             MicroAppInteraction.Choice(id: 0, title: "missy:remote",

@@ -72,6 +72,24 @@
       "requirements": "Apple Reminders with a default list and macOS Automation permission for Ting to control Reminders. No additional tools.",
       "minimumTingVersion": "0.7.28",
       "sha256": "c4d060a8a539d66ee12ee2a435ff487b78836404863389bcbd41d181ccb1aebf"
+    },
+    {
+      "id": "toggle-macos-theme",
+      "title": "Toggle macOS Theme",
+      "description": "Switch macOS between light and dark appearance.",
+      "dataAccess": "Reads the current system appearance and switches it to the opposite setting. No network requests.",
+      "requirements": "macOS osascript and Automation permission to control System Events.",
+      "minimumTingVersion": "0.7.29",
+      "sha256": "891cdb40a8bd005c2ac7a1ff8498acab12eb8128f7dea9e300c0604083b3b7db"
+    },
+    {
+      "id": "calendar-capture",
+      "title": "Calendar capture",
+      "description": "Review a one-off event and open it in Apple Calendar to import.",
+      "dataAccess": "Uses the event details you enter and the Mac's current time zone. After review, writes a private temporary .ics file and opens it in Apple Calendar. Ting makes no network requests and does not read or write your calendars.",
+      "requirements": "Python 3.6+ (the Xcode Command Line Tools provide /usr/bin/python3) and Apple Calendar. No Calendar permission for Ting.",
+      "minimumTingVersion": "0.7.33",
+      "sha256": "615a5b96ab2cf9b95d698410ab51476b5197b5e837c6e8f1678a9d5e1a102bda"
     }
   ]
 }

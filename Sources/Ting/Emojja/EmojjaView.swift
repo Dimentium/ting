@@ -76,7 +76,7 @@ private struct EmojjaCard: View {
         .background {
             RoundedRectangle(cornerRadius: PickerMetrics.panelRadius, style: .continuous)
                 .fill(Color.tingPanel)
-                .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+                .windowShadowFollowsSize()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Emojja")
@@ -143,7 +143,9 @@ private struct EmojjaCard: View {
                            colors: EmojjaGridColors(ink: tokens.inkNSColor, muted: tokens.mutedNSColor,
                                                     selection: tokens.selectionNSColor, accent: tokens.accentNSColor),
                            onChoose: { onChoose($0) })
-                .frame(width: EmojjaLayout.contentWidth, height: 300)
+                // Reaches the card's edges: the grid keeps its place, the scroller sits in the gutter.
+                .frame(width: EmojjaLayout.contentWidth + 2 * EmojjaLayout.padding, height: 300)
+                .padding(.horizontal, -EmojjaLayout.padding)
         }
     }
 

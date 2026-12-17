@@ -222,7 +222,7 @@ It does not load lazy content or expand virtualized lists. Input passes through 
 Run with `ting-micro run FILE.yaml --allow-effects`; failures stop the pipeline without retry.
 
 `preview: markdown` pauses in the Ting panel to display the previous step's output.
-`text`, `code` and `console` are also supported. Continue passes the original input
+`text`, `code` and `console` are also supported. Return passes the original input
 on unchanged; Esc cancels the whole run. Console `run` rejects interactive previews
 before executing any steps.
 
@@ -284,6 +284,8 @@ value: `command`, `python`, `url`, `ai`, `chatta`, `text`, `json`, `open`, `noti
 Interactive steps ask for an answer **during** the run, unlike file `params`,
 which are asked before it starts. Their output is the next step's input;
 `id` also makes it available as `${steps.ID}` or `$TING_STEP_ID` later.
+The panel has no Continue button: every footer hint of a micro-app panel
+works with a click as well as with its key.
 
 ```yaml
 format: ting.microapp/2
@@ -318,7 +320,8 @@ output:
 | `multiline` | `false` by default: Return continues. With `true`, Return inserts a line break and Command-Return continues. |
 | `required` | `true` by default: an empty or whitespace-only answer cannot continue. With `false`, an empty answer is allowed. |
 
-`choose` is the prompt, with variables. Its input is either one option per
+`choose` is the prompt, with variables; `choose: ""` shows the list without a
+heading. Its input is either one option per
 nonempty line or a JSON array. Line values are preserved, including spaces;
 blank lines are ignored. JSON accepts strings or objects:
 
@@ -331,15 +334,19 @@ blank lines are ignored. JSON accepts strings or objects:
 
 Objects need nonempty string `title` and string `value`; `subtitle` is an
 optional string. Ting displays the title and subtitle, but passes only `value`
-on. A JSON string is both its label and value. Input starting with `[` or `{`
-is parsed strictly as JSON; malformed JSON or invalid items fail the step.
+on. An optional string `copy` makes Command-Return copy that text for the
+selected option and end the run without later steps, like Esc, with a
+"Copied" toast. Use it for the part worth copying, such as a link's URL. On an
+option without `copy`, Command-Return continues like Return. A JSON string is
+both its label and value. Input starting with `[` or `{` is parsed strictly as
+JSON; malformed JSON or invalid items fail the step.
 Use a JSON array for line values that begin with those characters or contain
 line breaks. An empty list stops the run with “No options”; no later step runs.
 
-Type to filter titles and subtitles, use Up/Down to select, and Return to
-confirm. There is no custom answer or multiple selection. Even one option
-needs confirmation. Filtering to no matches disables Continue; clear the
-filter to see the list again.
+Type to filter titles and subtitles, use Up/Down to select, and Return or a
+click on an option to confirm. There is no custom answer or multiple selection.
+Even one option needs confirmation. Filtering to no matches leaves nothing to
+confirm; clear the filter to see the list again.
 
 `details: true` widens the panel and shows the selected option's `value` beside
 the list, as monospaced, selectable text: useful when the value is longer than
@@ -394,6 +401,7 @@ with an `id` as `$TING_STEP_ID`, the login-shell variables, and the variables of
 | `headers` | Map of headers. |
 | `body` | Text sent as is, or a map or list sent as JSON: plain `true`, `false`, numbers and `null` keep their type, everything else is a string. |
 | `form` | Map sent as `application/x-www-form-urlencoded`. Not with `body`. |
+| `proxy` | `system` (default): the proxy settings of macOS, including a PAC file. `none`: straight to the server, like curl, for a proxy that refuses the request. |
 
 The output is the response body. A status outside 200–299 fails the step.
 
@@ -417,6 +425,7 @@ The output is the response body. A status outside 200–299 fails the step.
 | `base_url` | A compatible server, such as `http://localhost:11434/v1` (Ollama, LM Studio, OpenRouter). |
 | `temperature` | A number. Recent Claude models accept only the default; leave it out for them. |
 | `max_tokens` | A whole number; default 8192 for `anthropic`. An answer cut at this limit fails the step. |
+| `proxy` | `system` (default) or `none`, as in a [`url` step](#url). |
 | `effort` | `anthropic` only: `low`, `medium`, `high`, `xhigh` or `max`, with variables. Lower is faster and thinks less; default is the model's own. Older models reject it (Claude Sonnet 4.5, Haiku 4.5), and `xhigh` needs Claude Opus 4.7 or later. |
 
 The answer streams into the panel word by word.
@@ -455,7 +464,7 @@ The answer streams into the panel while it arrives. In `ting-micro run`, `access
 | `json: items.0.name` | Reads the input as JSON and outputs the value at the path (keys and indexes joined by `.`; `.` is the whole document). A string gives its text; a map or list pretty JSON. |
 | `open: https://x.org/?q=${input\|url}` | Opens a URL or a file (`/…` or `~/…`); `app: Safari` picks the app. Passes its input on. |
 | `lowkey: HA` | See [lowkey steps](#lowkey-steps). `inspect` and `status` produce output; actions pass input on. |
-| `preview: markdown` | Display the input in Ting and pause until Continue or Esc. |
+| `preview: markdown` | Display the input in Ting and pause until Return or Esc. |
 | `notify: Done` | Shows a notification; `title:` optional. Passes its input on. |
 
 ### `keys` and `paste`

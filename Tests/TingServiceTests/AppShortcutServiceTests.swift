@@ -111,6 +111,7 @@ final class AppShortcutServiceTests: XCTestCase {
             hotkey == self.key("cmd+f14") ? .failed("Already used by another app.") : .active
         }
         XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.micro(2).rawValue), .micro(2))
+        XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.quicklink(2).rawValue), .quicklink(2))
         XCTAssertEqual(HotkeyService.Slot(rawValue: HotkeyService.Slot.application(2).rawValue), .application(2))
         try model.setLaunchaShortcut(for: row(), hotkey: key("cmd+f12"))
         model.update {
@@ -195,6 +196,19 @@ final class AppShortcutServiceTests: XCTestCase {
         XCTAssertNil(model.config.emojja.hotkey)
         XCTAssertEqual(model.config.microHotkeys, [])
         model.launcha.close()
+    }
+
+    func testScheduleRowTakesAShortcutFromLauncha() throws {
+        let (model, service, _) = try model()
+        model.update { $0.leader = key("home") }
+        let schedule = LaunchaRow(id: "ting:schedule", kind: .schedule, name: "My Schedule", detail: "")
+        XCTAssertThrowsError(try model.setLaunchaShortcut(for: schedule, hotkey: key("home")))
+        try model.setLaunchaShortcut(for: schedule, hotkey: key("cmd+f15"))
+        XCTAssertEqual(model.config.schedule.hotkey, key("cmd+f15"))
+        XCTAssertEqual(model.launcha.chrome.hotkeys[.launcher(.schedule)], key("cmd+f15"))
+        XCTAssertEqual(service.status(.schedule), .active)
+        try model.setLaunchaShortcut(for: schedule, hotkey: nil)
+        XCTAssertNil(model.config.schedule.hotkey)
     }
 
     func testRecorderCapturesReservedKeysAndEscapeRestoresOldBinding() throws {

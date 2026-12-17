@@ -308,6 +308,35 @@ private func template(_ text: String) throws -> MicroAppTemplate {
         }
     }
 
+    @Test func proxyGoesIntoTheRequest() throws {
+        let text = file(steps: """
+          - url: https://example.com/a
+            proxy: none
+          - ai: ${input}
+            provider: anthropic
+            model: m-1
+            key: k
+            proxy: none
+          - ai: ${input}
+            provider: openai
+            model: m-1
+            proxy: system
+
+        """)
+        guard case .success(let app) = check(text) else { Issue.record("\(check(text))"); return }
+        guard case .url(let url) = app.steps[0].action, case .ai(let direct) = app.steps[1].action,
+              case .ai(let system) = app.steps[2].action else { Issue.record("kinds"); return }
+        #expect(try MicroAppHTTPRequest.build(url, resolve: resolve).proxy == .direct)
+        #expect(try MicroAppHTTPRequest.build(direct, resolve: resolve).proxy == .direct)
+        #expect(try MicroAppHTTPRequest.build(system, resolve: resolve).proxy == .system)
+        #expect(try MicroAppHTTPRequest.build(try ai(.openai), resolve: resolve).proxy == .system)
+    }
+
+    @Test func proxyRefusesOtherValues() {
+        let found = issues(file(steps: "  - url: https://example.com/a\n    proxy: off\n"))
+        #expect(found.map(\.message) == ["`steps[0].proxy` is `off`; it must be one of: system, none"])
+    }
+
     @Test func missingDefaultKey() throws {
         #expect(throws: MicroAppHTTPRequest.BuildError.missingKey("ANTHROPIC_API_KEY")) {
             try MicroAppHTTPRequest.build(try ai(.anthropic), resolve: resolve)

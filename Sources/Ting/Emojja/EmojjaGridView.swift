@@ -35,7 +35,7 @@ struct EmojjaGridView: NSViewRepresentable {
         layout.minimumInteritemSpacing = EmojjaLayout.spacing
         layout.minimumLineSpacing = EmojjaLayout.spacing
         layout.headerReferenceSize = NSSize(width: EmojjaLayout.contentWidth, height: EmojjaHeaderView.height)
-        layout.sectionInset = NSEdgeInsetsZero
+        layout.sectionInset = NSEdgeInsets(top: 0, left: EmojjaLayout.padding, bottom: 0, right: EmojjaLayout.padding)
 
         let collection = EmojjaCollectionView()
         collection.collectionViewLayout = layout
@@ -46,11 +46,12 @@ struct EmojjaGridView: NSViewRepresentable {
         collection.register(EmojjaHeaderView.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
                             withIdentifier: EmojjaHeaderView.identifier)
 
-        let scroll = NSScrollView()
+        let scroll = OverlayScrollView()
         scroll.documentView = collection
         scroll.drawsBackground = false
-        // A legacy scroll bar would take the last column's room; arrows and the group bar navigate.
-        scroll.hasVerticalScroller = false
+        // Always an overlay scroller, in the gutter beside the grid: a legacy one would take the last column's room.
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
         scroll.hasHorizontalScroller = false
         scroll.verticalScrollElasticity = .allowed
         coordinator.collection = collection
@@ -149,6 +150,14 @@ struct EmojjaGridView: NSViewRepresentable {
 }
 
 /// Never takes the keyboard: typing stays in the search field.
+/// Keeps an overlay scroller even when System Settings asks for scroll bars always shown.
+private final class OverlayScrollView: NSScrollView {
+    override var scrollerStyle: NSScroller.Style {
+        get { .overlay }
+        set { super.scrollerStyle = .overlay }
+    }
+}
+
 private final class EmojjaCollectionView: NSCollectionView {
     override var acceptsFirstResponder: Bool { false }
 }
@@ -222,7 +231,7 @@ final class EmojjaHeaderView: NSView, NSCollectionViewElement {
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: EmojjaLayout.padding + 2),
             label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
         ])
         setAccessibilityRole(.staticText)

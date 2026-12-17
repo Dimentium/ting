@@ -30,6 +30,17 @@ import Testing
         ])
     }
 
+    @Test func twoThirdsShareOneWidthAndHonorTheGap() {
+        let frames = [WindowCommand.firstTwoThirds, .centerTwoThirds, .lastTwoThirds].compactMap {
+            WindowGeometry.frame(for: $0, current: current, visibleFrame: screen, gap: 10)
+        }
+        #expect(frames == [
+            WindowRect(originX: 10, originY: 10, width: 650, height: 780),
+            WindowRect(originX: 175, originY: 10, width: 650, height: 780),
+            WindowRect(originX: 340, originY: 10, width: 650, height: 780),
+        ])
+    }
+
     @Test(arguments: [WindowCommand.leftHalf, .rightHalf])
     func repeatingSideHalfKeepsTheSameFrame(_ command: WindowCommand) throws {
         let half = try #require(WindowGeometry.frame(for: command, current: current, visibleFrame: screen, gap: 10))
@@ -66,6 +77,33 @@ import Testing
         let oversized = WindowRect(originX: -100, originY: -100, width: 1400, height: 900)
         #expect(WindowGeometry.frame(for: .center, current: oversized, visibleFrame: screen, gap: 10)
                 == WindowRect(originX: 10, originY: 10, width: 980, height: 780))
+    }
+
+    @Test func maximizeHeightKeepsTheColumn() {
+        #expect(WindowGeometry.frame(for: .maximizeHeight, current: current, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 100, originY: 10, width: 300, height: 780))
+        // A window sticking out on the right stays inside the usable width.
+        let outside = WindowRect(originX: 900, originY: 120, width: 300, height: 200)
+        #expect(WindowGeometry.frame(for: .maximizeHeight, current: outside, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 690, originY: 10, width: 300, height: 780))
+    }
+
+    @Test func maximizeWidthKeepsTheRow() {
+        #expect(WindowGeometry.frame(for: .maximizeWidth, current: current, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 10, originY: 120, width: 980, height: 200))
+        // A window sticking out at the top stays inside the usable height.
+        let outside = WindowRect(originX: 100, originY: 700, width: 300, height: 200)
+        #expect(WindowGeometry.frame(for: .maximizeWidth, current: outside, visibleFrame: screen, gap: 10)
+                == WindowRect(originX: 10, originY: 590, width: 980, height: 200))
+    }
+
+    @Test func stageManagerUsesSystemPreferencesAndDockSide() {
+        #expect(StageManagerLayout.layout(enabled: false, autoHide: false, dockOrientation: "bottom", rightToLeft: false) == nil)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: true, dockOrientation: "bottom", rightToLeft: false) == nil)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "left", rightToLeft: false) == .right)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "right", rightToLeft: true) == .left)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: "bottom", rightToLeft: false) == .left)
+        #expect(StageManagerLayout.layout(enabled: true, autoHide: false, dockOrientation: nil, rightToLeft: true) == .right)
     }
 
     @Test func displayMovementPreservesSizeAndRelativeCenter() {
@@ -137,6 +175,77 @@ import Testing
             #expect(WindowGeometry.frame(for: command, current: current, visibleFrame: screen, gap: 0) == nil)
         }
     }
+
+    @Test func appMinimumWidthKeepsTheRequestedRightEdgeWithoutChangingSize() throws {
+        let fullScreen = WindowRect(originX: 0, originY: 0, width: 1680, height: 1025)
+        let leavingStrip = WindowRect(originX: 240, originY: 0, width: 1440, height: 1025)
+        let on = try #require(WindowGeometry.frame(for: .rightHalf, current: current,
+                                                   visibleFrame: leavingStrip, gap: 18))
+        let off = try #require(WindowGeometry.frame(for: .rightHalf, current: current,
+                                                    visibleFrame: fullScreen, gap: 18))
+        var actual = on
+        actual.width = 760
+        let fitted = WindowGeometry.fittedOrigin(for: actual, requested: on, visibleFrame: leavingStrip, gap: 18)
+        #expect(fitted == WindowRect(originX: 902, originY: 18, width: 760, height: 989))
+        #expect(WindowGeometry.fittedOrigin(for: on, requested: on, visibleFrame: leavingStrip, gap: 18) == on)
+        var widerThanSlotButInside = off
+        widerThanSlotButInside.width = 760
+        #expect(WindowGeometry.fittedOrigin(for: widerThanSlotButInside, requested: off,
+                                            visibleFrame: fullScreen, gap: 18) == widerThanSlotButInside)
+        actual = off
+        actual.width = 900
+        #expect(WindowGeometry.fittedOrigin(for: actual, requested: off, visibleFrame: fullScreen, gap: 18)
+                == WindowRect(originX: 762, originY: 18, width: 900, height: 989))
+    }
+
+    @Test func oversizedWindowKeepsItsTitleReachableOnTheDestinationDisplay() {
+        let display = WindowRect(originX: -1000, originY: 200, width: 1000, height: 800)
+        let requested = WindowRect(originX: -490, originY: 605, width: 480, height: 385)
+        let actual = WindowRect(originX: -490, originY: 505, width: 1200, height: 900)
+        #expect(WindowGeometry.fittedOrigin(for: actual, requested: requested, visibleFrame: display, gap: 10)
+                == WindowRect(originX: -990, originY: 90, width: 1200, height: 900))
+    }
+
+    @Test(arguments: [WindowCommand.leftHalf, .rightHalf, .topHalf, .bottomHalf,
+                      .topLeftQuarter, .topRightQuarter, .bottomLeftQuarter, .bottomRightQuarter,
+                      .firstThird, .centerThird, .lastThird, .cycleThirds,
+                      .firstTwoThirds, .centerTwoThirds, .lastTwoThirds,
+                      .smallerWidth, .largerWidth, .cycleLeftWidth, .cycleRightWidth, .center, .maximize])
+    func appMinimumSizeCannotPushAWindowOutOfTheUsableFrame(_ command: WindowCommand) throws {
+        // Secondary display with Stage Manager on its right, and a gap on all four edges.
+        let visible = WindowRect(originX: -1680, originY: 200, width: 1440, height: 1025)
+        let current = WindowRect(originX: -1280, originY: 550, width: 300, height: 250)
+        let gap: Double = 18
+        let requested = try #require(WindowGeometry.frame(for: command, current: current,
+                                                          visibleFrame: visible, gap: gap))
+        let width = max(requested.width, 900)
+        let height = max(requested.height, 650)
+        // AX position is the top-left; a rejected height grows down from the requested top.
+        let actual = WindowRect(originX: requested.minX, originY: requested.maxY - height,
+                                width: width, height: height)
+        let fitted = WindowGeometry.fittedOrigin(for: actual, requested: requested, visibleFrame: visible, gap: gap)
+        #expect(fitted.width == width)
+        #expect(fitted.height == height)
+        #expect(fitted.minX >= visible.minX + gap && fitted.maxX <= visible.maxX - gap)
+        #expect(fitted.minY >= visible.minY + gap && fitted.maxY <= visible.maxY - gap)
+        if actual.minX >= visible.minX + gap && actual.maxX <= visible.maxX - gap {
+            #expect(fitted.minX == actual.minX)
+        }
+        if actual.minY >= visible.minY + gap && actual.maxY <= visible.maxY - gap {
+            #expect(fitted.minY == actual.minY)
+        }
+    }
+
+    @Test func displayMoveUsesTheDestinationUsableFrameAfterTheAppResizes() {
+        let destination = WindowRect(originX: -1680, originY: 200, width: 1440, height: 1025)
+        let nearRight = WindowRect(originX: 800, originY: 350, width: 200, height: 200)
+        let requested = WindowGeometry.movedFrame(nearRight, from: screen, to: destination, gap: 18)
+        let actual = WindowRect(originX: requested.minX, originY: requested.minY, width: 760, height: requested.height)
+        let fitted = WindowGeometry.fittedOrigin(for: actual, requested: requested, visibleFrame: destination, gap: 18)
+        #expect(fitted.maxX == destination.maxX - 18)
+        #expect(fitted.minY == actual.minY)
+        #expect(fitted.width == 760)
+    }
 }
 
 @Suite struct WindowManagementConfigTests {
@@ -145,9 +254,12 @@ import Testing
     @Test func oldConfigDefaultsAndNewConfigRoundTrips() throws {
         let old = try ConfigCodec.decode(Data("{}".utf8))
         #expect(old.windowManagement == WindowManagementSettings())
+        let oldWindowSettings = try ConfigCodec.decode(Data(#"{"windowManagement":{"gap":12}}"#.utf8))
+        #expect(!oldWindowSettings.windowManagement.respectStageManager)
 
         var config = Config()
         config.windowManagement.gap = 14
+        config.windowManagement.respectStageManager = true
         config.windowManagement.shortcuts = [
             WindowShortcut(command: .leftHalf, hotkey: key("option+cmd+left")),
             WindowShortcut(command: .rightHalf, hotkey: key("option+cmd+right")),

@@ -80,7 +80,7 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `launchAtLogin`, `showMenuBarIcon`, `showPanelHeader`, `playSound`, `extendedKeys` (booleans, see
   [Extended key capture](#extended-key-capture)),
   `textScale` (0.8–2.0 in steps of 0.1, default 1; the text size of selecta, launcha, Clipbawd and
-  My Schedule, whose panels widen with it; ⌘+, ⌘− and ⌘0 in those panels change it and save it here;
+  My Schedule; the selecta, launcha and Clipbawd panels widen with it, My Schedule only when it is narrower than 600 points times the scale; ⌘+, ⌘− and ⌘0 in those panels change it and save it here;
   Chatta has its own `chatta.textScale`),
   `sound` (a system sound name from `/System/Library/Sounds` without extension,
   default `Purr`; an unknown name plays `Purr`), `soundVolume` (0–1, default 0.5),
@@ -118,7 +118,7 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   for the result panel card; `resultTextSize` is 11–24 points for result panel body text;
   `runningPanelDelay` is 0–2000 milliseconds a run works before its "Running" panel shows, so a quick
   run goes straight to its question or result; `0` shows the panel at once),
-  `schedule` (`{"calendars": null, "meetingHosts": [], "showInSelecta": false, "hideEventTitles": false, "selectaPosition": "bottom", "selectaCurrentPercent": 50, "openTarget": "ting", "openShortcut": "cmd+return", "joinShortcut": "return"}`;
+  `schedule` (`{"calendars": null, "meetingHosts": [], "showInSelecta": false, "hideEventTitles": false, "selectaPosition": "bottom", "selectaCurrentPercent": 50, "openTarget": "ting", "openShortcut": "cmd+return", "joinShortcut": "return", "hotkey": null}`;
   `null` includes every current and future EventKit calendar, while an array is an explicit selection managed in
   **Settings › My Schedule**. `meetingHosts` lists optional custom or self-hosted server objects such as
   `{"host": "vc.company.com", "platform": "trueConf"}` or `{"host": "*.vc.company.com", "platform": "trueConf"}`
@@ -129,7 +129,7 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   leader menu. `hideEventTitles` keeps timing and Join actions without showing names. `selectaPosition`
   is `top` or `bottom`. `selectaCurrentPercent` is `25`, `50`, `75` or `100` percent of the event duration.
   `openTarget` is `ting` (open the event in My Schedule) or `calendar` (open it in
-  Calendar; a repeating event opens its series). `openShortcut` and `joinShortcut` are distinct local Selecta shortcuts: Return or Enter, or a key with ⌘ or ⌃, since Selecta reads other keys as binding keys; anything else falls back to the default),
+  Calendar; a repeating event opens its series). `openShortcut` and `joinShortcut` are distinct local Selecta shortcuts: Return or Enter, or a key with ⌘ or ⌃, since Selecta reads other keys as binding keys; anything else falls back to the default. `hotkey` is a global hotkey that opens My Schedule, and a second press closes it),
   `chatta` (`{"hotkey": null, "agent": null, "model": null, "effort": null, "idleTimeoutMinutes": 15, "allowTools": false, "textScale": 1, "sendKey": "commandReturn"}`;
   `hotkey` opens the Chatta agent chat window; `agent` picks a built-in ACP preset id
   (`antigravity`, `codex`, `claude`, `pi`, `kimi`, `gemini`, `opencode`, or `null` to auto-detect);
@@ -144,10 +144,10 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `emojja` (`{"hotkey": null, "skinTone": "none"}`; `hotkey` opens Emojja, the emoji and symbols
   picker (both are in **Settings › Emojja**); `skinTone` is `none`, `light`, `medium-light`, `medium`, `medium-dark` or `dark` and applies
   to emoji that have skin tones),
-  `windowManagement` (`{"gap": 0, "shortcuts": []}`; `gap` is 0–64 points at display edges and
-  between adjacent tiles; each shortcut has a `command` and a `hotkey`, see
+  `windowManagement` (`{"gap": 0, "respectStageManager": false, "shortcuts": []}`; `gap` is 0–64 points
+  at display edges and between adjacent tiles; each shortcut has a `command` and a `hotkey`, see
   [Window management](#window-management)). The Clipbawd, Chatta and Emojja hotkeys cannot match either
-  leader or another launcher hotkey. Clipbawd (while enabled), My Schedule, Chatta and Emojja are also searchable by name in launcha. My Schedule uses up/down to select events and Return to open a recognized meeting link found in the EventKit URL, location or notes; raw notes and event contents are not stored.
+  leader or another launcher hotkey. Clipbawd (while enabled), My Schedule, Chatta and Emojja are also searchable by name in launcha. My Schedule uses up/down to select events and Return to open a recognized meeting link found in the EventKit URL, location or notes; raw notes and event contents are not stored. Drag any edge or corner of the My Schedule panel to resize it, as any window; Ting remembers the size. ⌘+, ⌘− and ⌘0 there change the text, as in Chatta; the panel widens only when it is narrower than 600 points times the text scale.
 - Approved micro-app templates can read `${clipboard[-1]}` (newest history entry), `${clipboard[-2]}`, etc. The snapshot is fixed at run start. Pass history to shell through `env:`; never interpolate it into code. Disabled/unavailable history, images, videos and missing entries fail explicitly. Files yield newline-separated paths. The headless runner has no session history.
 
 ### Ignored files
@@ -281,9 +281,9 @@ and press Command-Shift-K, or open its context menu and choose **Set Global
 Shortcut…**. Press the shortcut, then Return or Save. Record Again captures
 another key, Remove Global Shortcut clears the assignment, and Esc cancels.
 The same editor sets the hotkey of a working micro-app (`microHotkeys`), Clipbawd
-(`clipbawd.hotkey`), Chatta (`chatta.hotkey`) and Emojja (`emojja.hotkey`); launcha shows each assigned key on
+(`clipbawd.hotkey`), Chatta (`chatta.hotkey`), Emojja (`emojja.hotkey`) and My Schedule (`schedule.hotkey`); launcha shows each assigned key on
 its row. A key that an app holds moves to the new owner; other Ting keys are refused.
-Files, calculations, lowkey sites, System Settings panes and My Schedule have no shortcut editor.
+Files, calculations, lowkey sites, and System Settings panes have no shortcut editor.
 
 ```json
 "appHotkeys": [
@@ -345,12 +345,38 @@ approval panel on first use, and the app in front is the app of `context` and
 `output.to: [app]`. While that micro-app's panel is open, its hotkey closes it
 and stops a running command; another micro-app's hotkey replaces it. A micro-app may have several hotkeys; each hotkey starts one
 micro-app. Both leaders, `launcha.hotkey`, the enabled clipbawd hotkey, the
-chatta and the emojja hotkeys are reserved, and a micro-app hotkey wins over an `appHotkeys`
+chatta, emojja and My Schedule hotkeys are reserved, and a micro-app hotkey wins over an `appHotkeys`
 entry with the same key in a hand-written file, which is then disabled;
 launcha's editor refuses such a key. Invalid, reserved or duplicate entries produce validation issues, and
 `ting-micro check-config` also reports ids that do not load. Pausing Ting or
 recording a shortcut suspends micro-app hotkeys too. Holding one starts the
 micro-app only once until release.
+
+### Quicklinks
+
+`quicklinks` is an optional list, empty by default. Each entry is a named link
+that launcha finds by its name or alias: a web URL, a deep link such as
+`slack://open`, or the path of a file or folder (`/…` or `~/…`). Text without a
+scheme that looks like a host, such as `github.com/bobuk-io`, opens as `https://`.
+Edit them in Settings › Quicklinks: + adds one, and the table edits name, alias,
+link, the app that opens it and its hotkey in place. In launcha, a quicklink shows
+its hotkey, and Command-Shift-K on it sets or changes the hotkey.
+
+```json
+"quicklinks": [
+  { "name": "Ting", "link": "https://github.com/bobuk-io/ting", "alias": "tr",
+    "openWith": "com.google.Chrome", "hotkey": "ctrl+option+t" },
+  { "name": "Downloads", "link": "~/Downloads" }
+]
+```
+
+This fragment belongs at the top level of `config.json`. Only `link` is
+required. `openWith` is a bundle identifier or the path of an app; without it the
+link opens with its default app. `hotkey` uses the same syntax as `appHotkeys` and
+opens the link without launcha. Both leaders and Ting's own hotkeys are reserved,
+micro-app and window hotkeys win over a quicklink hotkey, and a quicklink hotkey
+wins over an `appHotkeys` entry with the same key; the loser is disabled with a
+validation issue.
 
 ### Micro-app icons
 
@@ -379,15 +405,24 @@ A binding can use one of these `window` values:
 left-half, right-half, top-half, bottom-half
 top-left-quarter, top-right-quarter, bottom-left-quarter, bottom-right-quarter
 first-third, center-third, last-third, cycle-thirds
+first-two-thirds, center-two-thirds, last-two-thirds
 smaller-width, larger-width, cycle-left-width, cycle-right-width
-maximize, center, restore, previous-display, next-display
+maximize, maximize-height, maximize-width, center, restore, previous-display, next-display
 ```
+
+`maximize-height` fills the height of the display and keeps the window's width
+and horizontal position. `maximize-width` fills the width and keeps the height
+and vertical position.
+
+`first-two-thirds` and `last-two-thirds` fill two thirds of the display from the
+left or right edge. `center-two-thirds` has the same width, centered.
 
 The same commands can have direct global shortcuts, recorded in **Settings › Windows**:
 
 ```json
 "windowManagement": {
   "gap": 8,
+  "respectStageManager": true,
   "shortcuts": [
     { "command": "left-half", "hotkey": "option+cmd+left" },
     { "command": "right-half", "hotkey": "option+cmd+right" }
@@ -396,7 +431,17 @@ The same commands can have direct global shortcuts, recorded in **Settings › W
 ```
 
 Window commands act on the focused window and require Accessibility permission. `left-half` and
-`right-half` always use half the display. To cycle through 1/2, 2/3, and 1/3 widths anchored to one
+`right-half` always use half the usable width. **Respect Stage Manager** in **Settings › Windows › Layout**
+is off by default. When enabled, Ting leaves room at the screen edge for recent apps if Stage Manager
+is on and macOS is set to show them. That space is kept even when a window currently covers the
+strip, so the next window command can uncover it. The window gap applies to the remaining area.
+This setting does not change macOS preferences or affect `restore`.
+
+If an app refuses to shrink to its tile, Ting shifts the resulting window to keep it within the
+usable area when possible. If the window is too large even for that area, Ting keeps its left or
+top edge reachable on the affected axis.
+
+To cycle through 1/2, 2/3, and 1/3 widths anchored to one
 edge, bind `cycle-left-width` or `cycle-right-width`. Neither cycle command is bound by default.
 `center` keeps the current size. `restore` returns to the frame saved before Ting first moved that
 window in this app session. Previous/next display preserves size when it fits and keeps the relative position. Spaces

@@ -521,6 +521,7 @@ public enum ScheduleOpenTarget: String, Equatable, Sendable, Codable, CaseIterab
 
 /// Schedule settings: nil `calendars` includes all current and future calendars; an array is an explicit selection.
 /// `meetingHosts` lists custom or self-hosted server domains mapped to a meeting platform.
+/// `hotkey` opens My Schedule directly; nil (default) means none.
 public struct ScheduleSettings: Equatable, Sendable, Codable {
     private var calendarIDs: [String]?
     private var normalizedMeetingHosts: [ScheduleMeetingHost]
@@ -542,13 +543,17 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
     public var openTarget: ScheduleOpenTarget
     public var openShortcut: Hotkey
     public var joinShortcut: Hotkey
+    /// Global hotkey that opens My Schedule. nil (default) means none.
+    public var hotkey: Hotkey?
 
     public init(calendars: [String]? = nil, meetingHosts: [ScheduleMeetingHost] = [],
                 showInSelecta: Bool = false, hideEventTitles: Bool = false,
                 selectaPosition: SelectaSchedulePosition = .bottom, selectaCurrentPercent: SelectaCurrentEventPercent = .half,
                 openTarget: ScheduleOpenTarget = .mySchedule,
                 openShortcut: Hotkey = ScheduleShortcutRules.defaultShortcut(for: .openEvent),
-                joinShortcut: Hotkey = ScheduleShortcutRules.defaultShortcut(for: .joinMeeting)) {
+                joinShortcut: Hotkey = ScheduleShortcutRules.defaultShortcut(for: .joinMeeting),
+                hotkey: Hotkey? = nil) {
+        self.hotkey = hotkey
         calendarIDs = calendars.map(Self.normalized)
         normalizedMeetingHosts = Self.normalizedHosts(meetingHosts)
         self.showInSelecta = showInSelecta
@@ -566,7 +571,7 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case calendars, meetingHosts, showInSelecta, hideEventTitles, selectaPosition, selectaCurrentPercent, openTarget, openShortcut, joinShortcut
+        case calendars, meetingHosts, showInSelecta, hideEventTitles, selectaPosition, selectaCurrentPercent, openTarget, openShortcut, joinShortcut, hotkey
     }
 
     private struct LossyMeetingHost: Decodable {
@@ -596,10 +601,11 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
             ?? ScheduleShortcutRules.defaultShortcut(for: .openEvent)
         let joinShortcut = try container.decodeIfPresent(Hotkey.self, forKey: .joinShortcut)
             ?? ScheduleShortcutRules.defaultShortcut(for: .joinMeeting)
+        let hotkey = try container.decodeIfPresent(Hotkey.self, forKey: .hotkey)
         self.init(calendars: decodedCalendarIDs, meetingHosts: decodedHosts.compactMap(\.value),
                   showInSelecta: showInSelecta, hideEventTitles: hideEventTitles,
                   selectaPosition: selectaPosition, selectaCurrentPercent: selectaCurrentPercent,
-                  openTarget: openTarget, openShortcut: openShortcut, joinShortcut: joinShortcut)
+                  openTarget: openTarget, openShortcut: openShortcut, joinShortcut: joinShortcut, hotkey: hotkey)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -623,6 +629,7 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
         if joinShortcut != ScheduleShortcutRules.defaultShortcut(for: .joinMeeting) {
             try container.encode(joinShortcut, forKey: .joinShortcut)
         }
+        if let hotkey { try container.encode(hotkey, forKey: .hotkey) }
     }
 
     /// Normalizes a hostname, `*.domain` wildcard, or HTTP(S) URL to a lowercased host (preserving
@@ -729,6 +736,8 @@ public struct Config: Equatable, Sendable, Codable {
     public var microHotkeys: [MicroShortcut] = []
     /// Micro-app id → icon (`MicroIcon` text), set in Settings; wins over the `icon` key of the file.
     public var microIcons: [String: String] = [:]
+    /// Named links launcha finds by name or alias, with an optional app and hotkey. Older files have none.
+    public var quicklinks: [Quicklink] = []
     public var items: [Item] = []
 
     public init() {}
@@ -754,7 +763,7 @@ public struct Config: Equatable, Sendable, Codable {
         case version, leader, alternateLeader, showDelay, unknownKey, appearance, theme
         case launchAtLogin, showMenuBarIcon, showPanelHeader, textScale, playSound, sound, soundVolume, wakeSoundOutput, extendedKeys
         case launcha, clipbawd, microApps, schedule, chatta, emojja, windowManagement
-        case appHotkeys, appHotkeysToggle, microHotkeys, microIcons, items
+        case appHotkeys, appHotkeysToggle, microHotkeys, microIcons, quicklinks, items
     }
 
     public init(from decoder: Decoder) throws {
@@ -790,6 +799,7 @@ public struct Config: Equatable, Sendable, Codable {
         appHotkeysToggle = try container.decodeIfPresent(Bool.self, forKey: .appHotkeysToggle) ?? defaults.appHotkeysToggle
         microHotkeys = try container.decodeIfPresent([MicroShortcut].self, forKey: .microHotkeys) ?? defaults.microHotkeys
         microIcons = try container.decodeIfPresent([String: String].self, forKey: .microIcons) ?? defaults.microIcons
+        quicklinks = try container.decodeIfPresent([Quicklink].self, forKey: .quicklinks) ?? defaults.quicklinks
         items = try container.decodeIfPresent([Item].self, forKey: .items) ?? defaults.items
     }
 
@@ -826,6 +836,7 @@ public struct Config: Equatable, Sendable, Codable {
         try container.encode(appHotkeysToggle, forKey: .appHotkeysToggle)
         try container.encode(microHotkeys, forKey: .microHotkeys)
         if !microIcons.isEmpty { try container.encode(microIcons, forKey: .microIcons) }
+        if !quicklinks.isEmpty { try container.encode(quicklinks, forKey: .quicklinks) }
         try container.encode(items, forKey: .items)
     }
 }
@@ -927,12 +938,18 @@ public struct ConfigIssue: Equatable, Sendable {
         case invalidEmojjaHotkey
         /// The emojja hotkey conflicts with another reserved launcher hotkey.
         case emojjaHotkeyConflict
+        /// The My Schedule hotkey is not `isValid`.
+        case invalidScheduleHotkey
+        /// The My Schedule hotkey conflicts with another reserved launcher hotkey.
+        case scheduleHotkeyConflict
         /// Invalid, reserved or duplicate application hotkey assignment.
         case appHotkey
         /// Invalid, reserved or duplicate focused-window hotkey assignment.
         case windowHotkey
         /// Invalid, reserved or duplicate micro-app hotkey assignment.
         case microHotkey
+        /// Invalid, reserved or duplicate quicklink hotkey assignment.
+        case quicklinkHotkey
     }
 
     public var kind: Kind

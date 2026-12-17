@@ -79,6 +79,26 @@ read_feed() {
   rm -f "$tmp"
 }
 
+# The commit of branch main of GITHUB_REPO, read through GitHub (read-only): it needs no branch
+# and no remote, so it works in a detached checkout without origin (the checkout of a CM Deploy).
+github_main_sha() {
+  local sha
+  sha=$(gh api "repos/$GITHUB_REPO/commits/main" --jq .sha) || return 1
+  [[ "$sha" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || return 1
+  printf '%s\n' "$sha"
+}
+
+# Release only what is on main: HEAD must be the commit of main of GITHUB_REPO on GitHub.
+# Used by next.sh before the build and by publish.sh before the GitHub release.
+check_head_is_github_main() {
+  local head main
+  head=$(git rev-parse HEAD) || die "Cannot read HEAD of $APP_NAME: run the release in its git checkout."
+  main=$(github_main_sha) \
+    || die "Cannot read the main commit of $GITHUB_REPO on GitHub (gh api repos/$GITHUB_REPO/commits/main); check gh auth status and the network."
+  [[ "$head" == "$main" ]] \
+    || die "HEAD ${head:0:12} is not main of $GITHUB_REPO on GitHub (${main:0:12}); release only what the Merge train landed."
+}
+
 # Refuse a version or build that is not newer than what is published: the version must be
 # greater than the latest GitHub release, and (with Sparkle) the build number greater than every
 # build of the site feed and of the feed of the latest GitHub release. A 404 means "nothing yet";
@@ -108,6 +128,32 @@ check_unpublished() {
     esac
   done
   ((BUILD_NUMBER > published)) || die "BUILD_NUMBER=$BUILD_NUMBER must be greater than the published $published."
+}
+
+# The commit that a release is made from (read-only; release_next.sh, publish.sh and doctor.sh).
+# Always a clean tree. With CM_DEPLOY_COMMIT (the Deploy folder of CM: a detached HEAD, no origin):
+# HEAD is that commit and main of GITHUB_REPO on GitHub has it (compare <commit>...main is
+# identical or ahead, so main may have moved on since the Deploy started); behind, diverged or any
+# API error refuses. Without it: HEAD is the main commit of GITHUB_REPO on GitHub
+# (check_head_is_github_main). Neither mode looks at the branch name or touches origin.
+check_release_commit() {
+  local line head commit status
+  if [[ -n "${CM_DEPLOY_COMMIT:-}" ]]; then
+    head=$(git rev-parse HEAD) || die "Cannot read HEAD of $APP_NAME."
+    commit=$(git rev-parse --verify -q "$CM_DEPLOY_COMMIT^{commit}") \
+      || die "CM_DEPLOY_COMMIT $CM_DEPLOY_COMMIT is not a commit of $APP_NAME."
+    [[ "$head" == "$commit" ]] || die "HEAD is $head, not CM_DEPLOY_COMMIT $commit."
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    die "Commit or remove the change of ${line:3} in $APP_NAME first."
+  done < <(git status --porcelain=v1 -uall)
+  if [[ -z "${CM_DEPLOY_COMMIT:-}" ]]; then check_head_is_github_main; return; fi
+  status=$(gh api "repos/$GITHUB_REPO/compare/$commit...main" --jq .status 2>/dev/null) || status=""
+  case "$status" in
+    identical|ahead) ;;
+    *) die "Commit ${commit:0:7} is not on main of $GITHUB_REPO on GitHub yet; deploy only what the Merge train landed." ;;
+  esac
 }
 
 # The signing defaults of release_next.sh, release.sh and doctor.sh. APP_IDENTITY and

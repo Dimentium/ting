@@ -90,7 +90,8 @@ private struct SoundList: View {
     }
 
     private var shortcutHints: [ShortcutHint] {
-        var hints: [ShortcutHint] = [.init("↑↓", "move")]
+        // No ↑↓ hint: arrows in a list are expected (#98).
+        var hints: [ShortcutHint] = []
         // What ↩ and the event shortcuts do for the selected row (#42 review).
         if let row = session.selectedScheduleRow {
             if session.scheduleGlance?.join(for: row.event.id) != nil {

@@ -39,17 +39,19 @@ Nothing in the kit commits, pushes or touches a landing checkout.
 3. **Deploy** («Выложить»): `Scripts/release_next.sh`. It needs no environment: the signing
    identity, the notary profile and the Sparkle tools have defaults (below);
    `Scripts/release/doctor.sh` shows what a release would use. It:
-   1. checks, before the build: no arguments and `GITHUB_REPO`; branch `main`, a clean tree and,
-      after `git fetch`, `HEAD` equal to `origin/main`; `version.env` equal to
-      `VERSION_SWIFT_FILE`; committed, non-empty notes; then the GitHub release of the version
-      (table below); for a build, the version greater than the latest GitHub release, (with
+   1. checks, before the build: no arguments and `GITHUB_REPO`; `version.env` equal to
+      `VERSION_SWIFT_FILE`; a clean tree and the commit (`check_release_commit` in `common.sh`,
+      below: `CM_DEPLOY_COMMIT` on `main` of GitHub in the Deploy folder of CM, otherwise `HEAD`
+      equal to `main` of GitHub); committed, non-empty notes; then the
+      GitHub release of the version (table below); for a build, the version greater than the latest GitHub release, (with
       Sparkle) the build number greater than the published feeds, and the signing identity and
       notary profile;
    2. runs `Scripts/release.sh`: the full test suite runs in the background in
       `.build/release-tests` while the universal app builds, is checked and notarized; nothing
       is installed or published unless the tests pass;
-   3. runs `Scripts/publish.sh`: the GitHub release with the archive, the checksums and (with
-      Sparkle) `appcast.xml`; then a read-only check that
+   3. runs `Scripts/publish.sh`: first the same check of the commit, then
+      the GitHub release with the archive, the checksums and (with Sparkle) `appcast.xml`; then
+      a read-only check that
       `https://github.com/<repo>/releases/latest/download/appcast.xml` has the new build; then
       the Homebrew cask.
 4. **Site**: for an app with `LANDING_SLUG`, `release_next.sh` ends with `RELEASE_SITE_DEPLOY`
@@ -68,10 +70,28 @@ same command; the state of the GitHub release decides what is left:
 
 `NOTHING_TO_RELEASE` means the version on `main` is out already, with its cask: a Deploy of an
 app without a new Release Ticket succeeds and changes nothing. A new version needs a Release
-Ticket (`prepare.sh`). The checks of `main`, `origin/main` and the notes still run first, so a
-dirty or unlanded tree still fails. When only the site step failed, run `cm deploy landing`
+Ticket (`prepare.sh`). The checks of a clean tree, `HEAD` equal to `main` on GitHub and the notes
+still run first, so a dirty or unlanded tree still fails. When only the site step failed, run `cm deploy landing`
 again; `release_next.sh` does not deploy the site for a version that is out. Without a local `dist/`, `homebrew.sh` takes the cask's sha256 from the digest of the archive in
 the published release.
+
+## The commit: the Deploy folder of CM or a manual run
+
+`check_release_commit` (`common.sh`) checks the commit a release is made from; `release_next.sh`,
+`publish.sh` and `doctor.sh` use it. It is read-only, always wants a clean tree, never looks at the
+branch name and never touches `origin`.
+
+- **Deploy folder of CM** (`CM_DEPLOY_COMMIT` set). CM makes the folder with `git init`,
+  `git fetch <app> '+refs/heads/*:refs/remotes/cm/*'` and `git checkout -f --detach <sha>`: a
+  detached `HEAD` and no `origin`. `HEAD` must be `CM_DEPLOY_COMMIT` (any name of the same
+  commit), and `gh api repos/<repo>/compare/<commit>...main` must say `identical` or `ahead`, so
+  `main` on GitHub has the commit even when it moved on since the Deploy started. `behind`,
+  `diverged` or any API error (a 404 of an unknown commit) refuses: "Commit <sha> is not on main
+  of <repo> on GitHub yet; deploy only what the Merge train landed." The GitHub release targets
+  `HEAD`. `doctor.sh` runs the same check and counts a failure as a problem.
+- **Manual run** (no `CM_DEPLOY_COMMIT`): `HEAD` equal to the commit of `main` of `GITHUB_REPO`
+  read through GitHub (`gh api repos/<repo>/commits/main`, `check_head_is_github_main`); a failed
+  read stops the release. `doctor.sh` only notes a `HEAD` that is not `main`.
 
 ## Defaults: signing and Sparkle
 

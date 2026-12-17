@@ -2,8 +2,12 @@
 # Release the version that is on main, with one command, no arguments and no environment: the
 # release command of an app's Deploy. It never raises the version and never commits or pushes:
 # a Release Ticket raises it with Scripts/release/prepare.sh and the Merge train lands it on main.
-# First it checks branch main, a clean tree, HEAD equal to origin/main and the release notes; then
-# the GitHub release of the version decides:
+# First it checks a clean tree and the commit (check_release_commit in common.sh; no branch name
+# and no origin remote needed) and the release notes:
+#   - in the Deploy folder of CM (CM_DEPLOY_COMMIT set; a detached HEAD, no origin): HEAD is
+#     CM_DEPLOY_COMMIT and main on GitHub has it (the compare API says identical or ahead);
+#   - otherwise: HEAD equal to the commit of main of GITHUB_REPO read through GitHub.
+# Then the GitHub release of the version decides:
 #   - none: build, sign, notarize and install it (Scripts/release.sh), then publish it
 #     (Scripts/publish.sh). APP_IDENTITY and NOTARY_PROFILE are optional: signing_defaults
 #     (common.sh) takes the one Developer ID Application identity of the Keychain and `ting`;
@@ -33,14 +37,7 @@ if [[ -n "$VERSION_SWIFT_FILE" ]]; then
     || die "$VERSION_SWIFT_FILE does not hold version $MARKETING_VERSION of version.env."
 fi
 
-[[ "$(git symbolic-ref --short -q HEAD || true)" == main ]] || die "Check out branch main of $APP_NAME."
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  die "Commit or remove the change of ${line:3} in $APP_NAME first."
-done < <(git status --porcelain=v1 -uall)
-git fetch --quiet origin || die "Cannot fetch origin."
-[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] \
-  || die "HEAD of main is not origin/main; release only what the Merge train landed."
+check_release_commit
 git ls-files --error-unmatch -- "$NOTES" >/dev/null 2>&1 || die "Write and commit the release notes $NOTES first."
 grep -q '[^[:space:]]' "$NOTES" || die "The release notes $NOTES are empty."
 

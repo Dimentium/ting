@@ -49,10 +49,18 @@ if [[ -n "$SPARKLE_ACCOUNT" ]]; then
 fi
 
 if [[ -n "$GITHUB_REPO" ]]; then
-  # Not a failure: a Ticket branch may run the doctor; release_next.sh itself refuses other branches.
-  branch=$(git symbolic-ref --short -q HEAD 2>/dev/null || echo 'a detached HEAD')
-  if [[ "$branch" == main ]]; then ok "git checkout on main"
-  else printf '  note  git checkout on %s, not main: release_next.sh releases only main\n' "$branch"; fi
+  if [[ -n "${CM_DEPLOY_COMMIT:-}" ]]; then
+    # The Deploy folder of CM: the check of release_next.sh, in a subshell because it dies.
+    in_subshell() { ( "$@" ); }
+    check "commit ${CM_DEPLOY_COMMIT:0:7} (CM_DEPLOY_COMMIT) is on main of $GITHUB_REPO, at HEAD, clean tree" \
+      in_subshell check_release_commit
+  else
+    # Not a failure: a Ticket branch may run the doctor; release_next.sh itself refuses a HEAD that
+    # is not main of GITHUB_REPO on GitHub. No branch name or origin remote is needed.
+    if ! main_sha=$(github_main_sha); then bad "Cannot read the main commit of $GITHUB_REPO on GitHub"
+    elif [[ "$(git rev-parse HEAD 2>/dev/null)" == "$main_sha" ]]; then ok "HEAD is main of $GITHUB_REPO on GitHub"
+    else printf '  note  HEAD is not main of %s on GitHub (%s): release_next.sh releases only main\n' "$GITHUB_REPO" "${main_sha:0:12}"; fi
+  fi
   check "GitHub access to $GITHUB_REPO" gh api "repos/$GITHUB_REPO" --jq .full_name
   check "docs/releases exists" test -d docs/releases
   [[ -z "$HOMEBREW_CASK" ]] || check "GitHub access to $HOMEBREW_TAP_REPO" gh api "repos/$HOMEBREW_TAP_REPO" --jq .full_name

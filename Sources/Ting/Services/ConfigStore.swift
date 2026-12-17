@@ -82,11 +82,33 @@ final class ConfigStore {
     }
 
     /// Atomic write; creates the directory when needed. Refused while the file does not load.
+    /// A symlinked config stays a link: the write replaces the file it points to.
     func write(_ config: Config) throws {
         if let brokenFile { throw WriteRefused(reason: brokenFile.message) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try ConfigCodec.encode(config).write(to: url, options: .atomic)
+        let target = try Self.writeTarget(for: url)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ConfigCodec.encode(config).write(to: target, options: .atomic)
         watchFile()
+    }
+
+    /// The file a save replaces: `url` with its chain of symlinks followed. An atomic write to the
+    /// link itself would swap the link for a plain file, cutting off a config kept in a dotfiles
+    /// repository. A dangling link is followed too, so the save creates the file it names.
+    /// Throws `ELOOP` for a loop or a chain longer than `MAXSYMLINKS`.
+    nonisolated static func writeTarget(for url: URL) throws -> URL {
+        var target = url.standardizedFileURL
+        for _ in 0...32 {
+            guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: target.path) else {
+                return target
+            }
+            // `..` counts from the link's real folder, as the kernel resolves it. The folder exists, so
+            // resolve it first: standardizedFileURL collapses `..` lexically when the file does not.
+            target = (destination.hasPrefix("/")
+                ? URL(fileURLWithPath: destination)
+                : target.deletingLastPathComponent().resolvingSymlinksInPath()
+                    .appendingPathComponent(destination)).standardizedFileURL
+        }
+        throw POSIXError(.ELOOP)
     }
 
     /// Watches the directory (editors often replace the file) and the file itself (in-place saves),

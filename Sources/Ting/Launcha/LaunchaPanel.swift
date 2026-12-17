@@ -38,8 +38,6 @@ final class LaunchaPanel: BobukPanel {
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600), kind: .launcher)
-        // The card draws its own SwiftUI shadow.
-        hasShadow = false
         onCommandKey = { [unowned self] event, command in self.handleCommand(event, command) }
     }
 
@@ -180,6 +178,7 @@ final class LaunchaController: NSObject {
         model.converter = config.launcha.converter
         model.systemSettings = config.launcha.systemSettings
         model.shortcutsEnabled = config.launcha.shortcuts
+        model.quicklinks = config.quicklinks
         model.runningApps = config.launcha.runningApps
         model.appSwitching = config.launcha.appSwitching
         model.fileLayoutSwap = config.launcha.fileLayoutSwap
