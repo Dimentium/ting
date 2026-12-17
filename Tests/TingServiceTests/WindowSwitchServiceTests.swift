@@ -380,6 +380,52 @@ final class WindowSwitchServiceTests: XCTestCase {
         stopped.cancel()
         XCTAssertNil(AXWindowReader.windows(of: app, cancel: stopped))
     }
+
+    func testClosingDuringTheSwitchableCheckReadsNoTitle() {
+        let cancel = WindowReadCancellation()
+        var titlesAsked: [String] = []
+        let read = AXWindowReader.readWindows(
+            ["Shown", "Slow", "Later"], cancel: cancel,
+            // The app answers role, subrole and size of "Slow" only after the list has closed.
+            isSwitchable: { window in
+                if window == "Slow" { cancel.cancel() }
+                return true
+            },
+            title: { window in titlesAsked.append(window); return window },
+            isMinimized: { _ in false })
+        XCTAssertNil(read)
+        XCTAssertEqual(titlesAsked, ["Shown"])
+    }
+
+    func testReadWindowsKeepsOrderAndSkipsWindowsThatCannotBeSwitched() throws {
+        let read = try XCTUnwrap(AXWindowReader.readWindows(
+            ["Front", "Tooltip", "Back"], cancel: WindowReadCancellation(),
+            isSwitchable: { $0 != "Tooltip" },
+            title: { $0 == "Back" ? nil : $0 },
+            isMinimized: { $0 == "Back" ? true : nil }))
+        XCTAssertEqual(read.map(\.element), ["Front", "Back"])
+        XCTAssertEqual(read.map(\.window.title), ["Front", ""])
+        XCTAssertEqual(read.map(\.window.isMinimized), [false, true])
+    }
+
+    func testAShortWindowOnAnotherSpaceStillCountsButTinyHelpersDoNot() {
+        func window(_ pid: Int32, _ width: CGFloat, _ height: CGFloat, layer: Int = 0) -> [String: Any] {
+            [kCGWindowLayer as String: layer,
+             kCGWindowOwnerPID as String: pid,
+             kCGWindowBounds as String: CGRect(x: 0, y: 0, width: width, height: height).dictionaryRepresentation as NSDictionary]
+        }
+        let onScreen = [window(10, 800, 600), window(11, 300, 20), window(12, 1, 1)]
+        let all = onScreen + [
+            window(20, 240, 18),        // a collapsed note on another Space
+            window(21, 1, 1),           // a helper window
+            window(22, 30, 30),         // too small both ways
+            window(23, 0, 300),         // no size
+            window(24, 800, 600, layer: 3),
+        ]
+        let screen = WindowListReader.screen(onScreen: onScreen, all: all)
+        XCTAssertEqual(screen.frontToBack, [10])
+        XCTAssertEqual(screen.withWindows, [10, 11, 20])
+    }
 }
 
 /// Set once from any thread.

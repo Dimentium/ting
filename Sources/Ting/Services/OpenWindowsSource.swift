@@ -177,21 +177,32 @@ enum WindowListReader {
     static let minimumSide: CGFloat = 40
 
     nonisolated static func screen() -> WindowSwitchScreen {
-        WindowSwitchScreen(frontToBack: owners(.optionOnScreenOnly), withWindows: Set(owners(.optionAll)))
+        screen(onScreen: info(.optionOnScreenOnly), all: info(.optionAll))
     }
 
-    /// Owner pids of normal (layer 0) windows of a real size, in the order macOS lists them
-    /// (front to back for on-screen windows).
-    nonisolated private static func owners(_ option: CGWindowListOption) -> [Int32] {
-        guard let info = CGWindowListCopyWindowInfo([option, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return []
-        }
-        return info.compactMap { window in
+    /// The screen from the two window lists. On-screen windows (they order the apps) must be at
+    /// least `minimumSide` both ways. Any window of `.optionAll` (it decides "on another Space")
+    /// counts with a non-zero size and one side of `minimumSide`, so a strip such as a collapsed
+    /// note still counts while tiny helper windows do not.
+    nonisolated static func screen(onScreen: [[String: Any]], all: [[String: Any]]) -> WindowSwitchScreen {
+        WindowSwitchScreen(
+            frontToBack: owners(onScreen) { $0.width >= minimumSide && $0.height >= minimumSide },
+            withWindows: Set(owners(all) { $0.width > 0 && $0.height > 0 && max($0.width, $0.height) >= minimumSide }))
+    }
+
+    nonisolated private static func info(_ option: CGWindowListOption) -> [[String: Any]] {
+        CGWindowListCopyWindowInfo([option, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    }
+
+    /// Owner pids of normal (layer 0) windows whose bounds pass `fits`, in the order macOS lists
+    /// them (front to back for on-screen windows). A window without bounds counts.
+    nonisolated private static func owners(_ info: [[String: Any]], fits: (CGRect) -> Bool) -> [Int32] {
+        info.compactMap { window in
             guard (window[kCGWindowLayer as String] as? Int) == 0,
                   let pid = window[kCGWindowOwnerPID as String] as? Int32 else { return nil }
             if let bounds = window[kCGWindowBounds as String] as? [String: Any],
                let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-               rect.width < minimumSide || rect.height < minimumSide { return nil }
+               !fits(rect) { return nil }
             return pid
         }
     }
@@ -212,17 +223,34 @@ enum AXWindowReader {
               let list = value as? [AXUIElement] else {
             return (WindowSwitchApp(pid: pid, bundleID: bundleID, name: name, windows: [], answered: false), [])
         }
-        var windows: [WindowSwitchApp.Window] = []
-        var boxes: [AXElementBox] = []
-        for window in list {
+        for window in list { AXUIElementSetMessagingTimeout(window, WindowAccessibilityWorker.messagingTimeout) }
+        guard let read = readWindows(list, cancel: cancel,
+                                     isSwitchable: isSwitchable,
+                                     title: { string($0, kAXTitleAttribute) },
+                                     isMinimized: { bool($0, kAXMinimizedAttribute) }) else { return nil }
+        return (WindowSwitchApp(pid: pid, bundleID: bundleID, name: name, windows: read.map(\.window)),
+                read.map { AXElementBox(element: $0.element) })
+    }
+
+    /// The switchable windows of one app with their titles, in the given order. The stop flag is
+    /// checked before each window and again after the (possibly slow) switchable check, so no
+    /// title is asked for once the list has closed or the deadline has passed.
+    nonisolated static func readWindows<Element>(
+        _ list: [Element],
+        cancel: WindowReadCancellation,
+        isSwitchable: (Element) -> Bool,
+        title: (Element) -> String?,
+        isMinimized: (Element) -> Bool?
+    ) -> [(window: WindowSwitchApp.Window, element: Element)]? {
+        var read: [(window: WindowSwitchApp.Window, element: Element)] = []
+        for element in list {
             guard !cancel.isCancelled else { return nil }
-            AXUIElementSetMessagingTimeout(window, WindowAccessibilityWorker.messagingTimeout)
-            guard isSwitchable(window) else { continue }
-            windows.append(WindowSwitchApp.Window(title: string(window, kAXTitleAttribute) ?? "",
-                                                  isMinimized: bool(window, kAXMinimizedAttribute) ?? false))
-            boxes.append(AXElementBox(element: window))
+            guard isSwitchable(element) else { continue }
+            guard !cancel.isCancelled else { return nil }
+            read.append((WindowSwitchApp.Window(title: title(element) ?? "",
+                                                isMinimized: isMinimized(element) ?? false), element))
         }
-        return (WindowSwitchApp(pid: pid, bundleID: bundleID, name: name, windows: windows), boxes)
+        return read
     }
 
     /// Role AXWindow, subrole AXStandardWindow or AXDialog, and a non-zero size.
