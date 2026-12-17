@@ -24,3 +24,4 @@ GitHub. Thank you!
 Numbers are pull requests and issues in [bobuk-io/ting](https://github.com/bobuk-io/ting).
 The same list appears in **About Ting**; `Sources/TingCore/Contributors.swift` holds it, and a
 test keeps the two in step. When you merge a pull request from someone new, add them to both.
+- @Disconnecter
