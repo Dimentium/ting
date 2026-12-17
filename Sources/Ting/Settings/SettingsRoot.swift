@@ -441,6 +441,8 @@ private struct LaunchaSettingsSection: View {
                            isOn: model.binding(\.launcha.calculator))
             SettingsToggle("Convert in launcha", detail: "Units, number bases and dates. Try 5 yd to m or now + 2 days.",
                            isOn: model.binding(\.launcha.converter))
+            SettingsToggle("Open windows", detail: "Find open windows by title or app, below the apps. Return switches to the window. Needs Accessibility; titles are never stored.",
+                           isOn: model.binding(\.launcha.windows))
             SettingsToggle("System Settings panes", detail: "Find Wi-Fi, Sound, Keyboard and other panes and open them in System Settings.",
                            isOn: model.binding(\.launcha.systemSettings))
             SettingsToggle("Shortcuts", detail: "Find shortcuts of the Shortcuts app by name and run them. Ting lists them with the shortcuts tool each time launcha opens.",

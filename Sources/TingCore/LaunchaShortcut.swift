@@ -93,6 +93,7 @@ extension LauncherHotkey {
         case .chatta: config.chatta.hotkey = hotkey
         case .emojja: config.emojja.hotkey = hotkey
         case .schedule: config.schedule.hotkey = hotkey
+        case .windowSwitch: config.windowSwitch.hotkey = hotkey
         }
     }
 }

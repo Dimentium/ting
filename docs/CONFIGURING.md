@@ -59,7 +59,8 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   that has none, such as an AppleScript applet: `"~/Applications/Some App.app"`;
   a value that starts with `/` or `~` is a path), `url` (any URL,
   including schemes such as `raycast://`), `micro` (a micro-app id), `open`
-  (a Ting window: `"launcha"`, `"clipbawd"`, `"schedule"`, `"chatta"` or `"emojja"`) or `window`
+  (a Ting window: `"launcha"`, `"clipbawd"`, `"schedule"`, `"chatta"`, `"emojja"` or `"windows"`,
+  [Switch Window](#switch-window); an older Ting keeps a window it does not know and does not run it) or `window`
   (a focused-window command such as `"left-half"`, see [Window management](#window-management)).
 - `key`: any key except Esc, Delete, Forward Delete and the arrows, which move
   through the menu: a lower-case Latin letter or digit, a sign of the Latin layout
@@ -88,7 +89,8 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   open, so the ting is on time on Bluetooth headphones, which take about 0.3 s to wake),
   `launcha` (`{"hotkey": null, "doubleTap": true, "doubleTapWindow": 0.3, "calculator": true,
   "converter": true, "appSwitching": false, "runningApps": "any", "ignore": [],
-  "respectGitignore": false, "fileLayoutSwap": false, "systemSettings": false, "shortcuts": false}`; `calculator` shows the value of a query such as `2*(3+4)` first in
+  "respectGitignore": false, "fileLayoutSwap": false, "systemSettings": false, "shortcuts": false,
+  "windows": true}`; `calculator` shows the value of a query such as `2*(3+4)` first in
   launcha, `converter` that of `5 yd to m`, `255 to hex` or `now + 2 days`; `appSwitching` also ranks
   apps by how often you bring them to the front outside launcha, counted at most once per app every
   30 minutes; `runningApps` (`higher`, `lower` or `any`, used only with `appSwitching`) lists running
@@ -99,7 +101,10 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `Albom.pdf`; each search takes about 40 ms longer per extra layout; `systemSettings` lists the basic System Settings panes,
   such as Wi-Fi, Sound or Keyboard, and opens them in System Settings; `shortcuts` lists the
   shortcuts of the Shortcuts app by name, with `shortcuts list` on every launcha open, and runs
-  them with `shortcuts run`),
+  them with `shortcuts run`; `windows` lists up to 5 open windows whose title or app matches a typed
+  query, below the apps, quicklinks and micro-apps and above files, and Return switches to the
+  window. It needs Accessibility: without it launcha shows no windows and never asks for the
+  permission. Window rows never go into the launch history),
   `clipbawd` (`{"hotkey": null, "enabled": true, "fetchLinks": false, "maxItems": 100,
   "persistent": false, "maxMegabytes": 50, "maxDays": 30,
   "excludedApps": [], "ignoredPrefixes": [], "pastePlainText": false}`; `enabled: false` turns clipbawd off: Ting never reads the clipboard,
@@ -144,9 +149,11 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `emojja` (`{"hotkey": null, "skinTone": "none"}`; `hotkey` opens Emojja, the emoji and symbols
   picker (both are in **Settings › Emojja**); `skinTone` is `none`, `light`, `medium-light`, `medium`, `medium-dark` or `dark` and applies
   to emoji that have skin tones),
+  `windowSwitch` (`{"hotkey": null}`; `hotkey` opens Switch Window, the list of open windows, see
+  [Switch Window](#switch-window); it is in **Settings › Windows › Switch Window**),
   `windowManagement` (`{"gap": 0, "respectStageManager": false, "shortcuts": []}`; `gap` is 0–64 points
   at display edges and between adjacent tiles; each shortcut has a `command` and a `hotkey`, see
-  [Window management](#window-management)). The Clipbawd, Chatta and Emojja hotkeys cannot match either
+  [Window management](#window-management)). The Clipbawd, Chatta, Emojja and Switch Window hotkeys cannot match either
   leader or another launcher hotkey. Clipbawd (while enabled), My Schedule, Chatta and Emojja are also searchable by name in launcha. My Schedule uses up/down to select events and Return to open a recognized meeting link found in the EventKit URL, location or notes; raw notes and event contents are not stored. Drag any edge or corner of the My Schedule panel to resize it, as any window; Ting remembers the size. ⌘+, ⌘− and ⌘0 there change the text, as in Chatta; the panel widens only when it is narrower than 600 points times the text scale.
 - Approved micro-app templates can read `${clipboard[-1]}` (newest history entry), `${clipboard[-2]}`, etc. The snapshot is fixed at run start. Pass history to shell through `env:`; never interpolate it into code. Disabled/unavailable history, images, videos and missing entries fail explicitly. Files yield newline-separated paths. The headless runner has no session history.
 
@@ -198,10 +205,31 @@ listed first and kept in `~/Library/Application Support/Ting/emojja-recent.json`
 Ting (`Scripts/build_emojja_data.py` regenerates it); emoji that this Mac's fonts cannot draw are
 hidden, so an older macOS shows fewer.
 
+### Switch Window
+
+Switch Window lists the open windows of every app, from Ting's menu (**Switch Window**), launcha
+(`Switch Window`), a **selecta** binding (`"open": "windows"`) or the optional `windowSwitch.hotkey`.
+It opens at once and fills in as apps answer; an app that does not answer within a second or two
+is left out. The order is the windows of apps on screen, front to back (the window you were in
+before is selected, so ↩ goes back to it), then windows of hidden apps, then minimized windows.
+Type to filter by window title or app name, with launcha's fuzzy match (typos and the wrong
+keyboard layout work); a title match comes before an app-name match. ↑↓ move, ↩ or a click raises
+the window (a minimized one is restored) and activates its app, and Esc, ⌘W or a click elsewhere
+close the list. ⌘+, ⌘− and ⌘0 change the text size, as in launcha.
+
+It uses only public macOS APIs: Accessibility for the windows and their titles, and the window
+list of macOS for the order of apps, read without window titles, so no Screen Recording permission.
+Accessibility does not see windows on another Space or in full screen: an app whose windows are
+all there is one row, "<App> — on another Space", and ↩ activates the app. With Desktop & Dock ›
+"When switching to an application, switch to a Space with open windows" on, macOS then goes to
+that Space. Without Accessibility the list explains it and opens Ting's Accessibility window; once
+access is on, the open list loads. Window titles are read only while the list (or launcha with a
+query) is open and are never stored.
+
 ### Settings and clipboard storage
 
 Settings has a sidebar and search across all categories. Leader and launcha controls are in **Keys & Launch**,
-window gaps and direct window hotkeys in **Windows**, EventKit access and calendar selection in **My Schedule**,
+window gaps, direct window hotkeys and the Switch Window hotkey in **Windows**, EventKit access and calendar selection in **My Schedule**,
 permissions and micro-app diagnostics in **Micro-apps**, file/import/export actions in **Advanced**.
 The menu's **Tools** submenu holds config, reload and Copy Agent Prompt; **Ting** holds About and updates.
 
@@ -281,7 +309,7 @@ and press Command-Shift-K, or open its context menu and choose **Set Global
 Shortcut…**. Press the shortcut, then Return or Save. Record Again captures
 another key, Remove Global Shortcut clears the assignment, and Esc cancels.
 The same editor sets the hotkey of a working micro-app (`microHotkeys`), Clipbawd
-(`clipbawd.hotkey`), Chatta (`chatta.hotkey`), Emojja (`emojja.hotkey`) and My Schedule (`schedule.hotkey`); launcha shows each assigned key on
+(`clipbawd.hotkey`), Chatta (`chatta.hotkey`), Emojja (`emojja.hotkey`), My Schedule (`schedule.hotkey`) and Switch Window (`windowSwitch.hotkey`); launcha shows each assigned key on
 its row. A key that an app holds moves to the new owner; other Ting keys are refused.
 Files, calculations, lowkey sites, and System Settings panes have no shortcut editor.
 

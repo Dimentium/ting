@@ -86,7 +86,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                                                     .invalidClipbawdHotkey, .clipbawdHotkeyConflict,
                                                     .invalidChattaHotkey, .chattaHotkeyConflict,
                                                     .invalidEmojjaHotkey, .emojjaHotkeyConflict,
-                                                    .invalidScheduleHotkey, .scheduleHotkeyConflict]
+                                                    .invalidScheduleHotkey, .scheduleHotkeyConflict,
+                                                    .invalidWindowSwitchHotkey, .windowSwitchHotkeyConflict]
         if let error = model.configError ?? model.issues.first(where: { !launchaIssues.contains($0.kind) })?.message {
             problems.addItem(note(error, symbol: "exclamationmark.triangle"))
         }
@@ -148,6 +149,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if model.isPaused { emojja.action = nil }
         menu.addItem(emojja)
         if let problem = model.emojjaHotkeyProblem {
+            problems.addItem(note(problem, symbol: "exclamationmark.triangle"))
+        }
+        let windowSwitch = item("Switch Window", #selector(openWindowSwitch))
+        if let hotkey = model.config.windowSwitch.hotkey, model.windowSwitchHotkeyProblem == nil {
+            windowSwitch.title = "Switch Window (\(hotkey.display))"
+        }
+        if model.isPaused { windowSwitch.action = nil }
+        menu.addItem(windowSwitch)
+        if let problem = model.windowSwitchHotkeyProblem {
             problems.addItem(note(problem, symbol: "exclamationmark.triangle"))
         }
 
@@ -220,6 +230,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func openChatta() { model.openChatta() }
     @objc private func openEmojja() {
         DispatchQueue.main.async { MainActor.assumeIsolated { self.model.openEmojja() } }
+    }
+    @objc private func openWindowSwitch() {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.model.openWindowSwitch() } }
     }
     @objc private func configureWithChatta() { model.openChatta(mode: .configure) }
     @objc private func togglePause() { model.isPaused.toggle() }

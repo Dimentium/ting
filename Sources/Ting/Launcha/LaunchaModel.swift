@@ -18,6 +18,11 @@ struct LaunchaRow: Identifiable, Equatable {
         case schedule
         case chatta
         case emojja
+        /// The Switch Window panel.
+        case windowSwitch
+        /// An open window of another app (`launcha.windows`). Return switches to it; it never
+        /// goes into the launch history.
+        case window(OpenWindow)
         case lowkeySite(URL)
         /// A System Settings pane, by its `x-apple.systempreferences:` URL.
         case settingsPane(URL)
@@ -42,7 +47,7 @@ struct LaunchaRow: Identifiable, Equatable {
     var url: URL? {
         switch kind {
         case .app(let url), .file(let url), .lowkeySite(let url), .micro(let url, _, _): url
-        case .clipbawd, .schedule, .chatta, .emojja, .calculation, .settingsPane, .shortcut, .quicklink: nil
+        case .clipbawd, .schedule, .chatta, .emojja, .windowSwitch, .window, .calculation, .settingsPane, .shortcut, .quicklink: nil
         }
     }
     /// Only local apps, files and micro-apps can be revealed in Finder.
@@ -50,11 +55,12 @@ struct LaunchaRow: Identifiable, Equatable {
         switch kind {
         case .app(let url), .file(let url), .micro(let url, _, _): url
         case .quicklink(let link, _): link.url.flatMap { $0.isFileURL ? $0 : nil }
-        case .clipbawd, .schedule, .chatta, .emojja, .lowkeySite, .calculation, .settingsPane, .shortcut: nil
+        case .clipbawd, .schedule, .chatta, .emojja, .windowSwitch, .window, .lowkeySite, .calculation, .settingsPane, .shortcut: nil
         }
     }
 
     var isFile: Bool { if case .file = kind { true } else { false } }
+    var isWindow: Bool { if case .window = kind { true } else { false } }
     /// Secondary text: the folder of a file, with `~` for the home folder, or the
     /// description of a micro-app, or why a micro-app file does not work.
     var detail: String
@@ -104,9 +110,10 @@ struct LaunchaRow: Identifiable, Equatable {
         case .clipbawd: .launcher(.clipbawd)
         case .chatta: .launcher(.chatta)
         case .emojja: .launcher(.emojja)
+        case .windowSwitch: .launcher(.windowSwitch)
         case .schedule: .launcher(.schedule)
         case .quicklink(_, let index): .quicklink(index)
-        case .file, .lowkeySite, .micro, .calculation, .settingsPane, .shortcut: nil
+        case .file, .window, .lowkeySite, .micro, .calculation, .settingsPane, .shortcut: nil
         }
     }
 
@@ -129,6 +136,7 @@ private enum LaunchaEntry {
     case schedule
     case chatta
     case emojja
+    case windowSwitch
 
     var candidate: LaunchaCandidate {
         switch self {
@@ -145,6 +153,8 @@ private enum LaunchaEntry {
                                        searchNames: ["chat", "agent", "ai"])
         case .emojja: LaunchaCandidate(id: "ting:emojja", name: "Emojja", target: .url("ting:emojja"),
                                        searchNames: ["emoji", "symbols", "smiley", "characters"])
+        case .windowSwitch: LaunchaCandidate(id: "ting:windows", name: "Switch Window", target: .url("ting:windows"),
+                                             searchNames: ["windows", "open windows", "window list"])
         }
     }
 
@@ -185,6 +195,9 @@ private enum LaunchaEntry {
         case .emojja:
             kind = .emojja
             detail = "Emoji and symbols"
+        case .windowSwitch:
+            kind = .windowSwitch
+            detail = "Search and switch open windows"
         }
         let match = candidate
         var row = LaunchaRow(id: match.id, kind: kind, name: match.name, detail: detail)
@@ -247,6 +260,7 @@ final class LaunchaModel {
     @ObservationIgnored var onOpenSchedule: (() -> Void)?
     @ObservationIgnored var onOpenChatta: (() -> Void)?
     @ObservationIgnored var onOpenEmojja: (() -> Void)?
+    @ObservationIgnored var onOpenWindowSwitch: (() -> Void)?
     var clipbawdEnabled = false {
         didSet { if clipbawdEnabled != oldValue, isOpen { recompute(keepSelection: true) } }
     }
@@ -258,6 +272,18 @@ final class LaunchaModel {
     }
     var emojjaEnabled = false {
         didSet { if emojjaEnabled != oldValue, isOpen { recompute(keepSelection: true) } }
+    }
+    var windowSwitchEnabled = false {
+        didSet { if windowSwitchEnabled != oldValue, isOpen { recompute(keepSelection: true) } }
+    }
+    /// Open windows matching the query are listed below the apps (`launcha.windows`). Only with
+    /// Accessibility: without it launcha never asks the window source, nor for the permission.
+    var windowsEnabled = true {
+        didSet {
+            guard windowsEnabled != oldValue else { return }
+            if !windowsEnabled { forgetWindows() }
+            if isOpen { recompute(keepSelection: true) }
+        }
     }
     /// A query of digits and an operator shows its value first (`launcha.calculator`).
     var calculator = true {
@@ -360,6 +386,14 @@ final class LaunchaModel {
     @ObservationIgnored private var historySerial = 0
     @ObservationIgnored private var appliedHistory = 0
     @ObservationIgnored private var refreshLoop: Task<Void, Never>?
+    @ObservationIgnored let windowSource: OpenWindowsSource
+    /// Whether Ting may use Accessibility; read once per open, on the first typed query.
+    @ObservationIgnored private let windowsAccess: () -> Bool
+    /// The windows of this open, in memory only; dropped on close.
+    @ObservationIgnored private var openWindows: [OpenWindow] = []
+    @ObservationIgnored private var windowCollection: Task<Void, Never>?
+    /// This open already asked for windows, or found no Accessibility.
+    @ObservationIgnored private var windowsRequested = false
 
     init(opener: LaunchaOpening, historyStore: LaunchaHistoryStore, consent: LaunchaConsentStore,
          usageStore: LaunchaHistoryStore? = nil,
@@ -368,6 +402,8 @@ final class LaunchaModel {
          lowkeySites: @escaping () -> [LowkeySite] = { [] },
          shortcuts: @escaping @Sendable () async -> [AppleShortcut] = { [] },
          runningAppIDs: @escaping () -> LaunchaRunningApps = { LaunchaRunningApps() },
+         windows: OpenWindowsSource? = nil,
+         windowsAccess: @escaping () -> Bool = { false },
          makeServices: ServiceFactory? = nil,
          requestFolderAccess: @escaping FolderAccess = LaunchaModel.readFolders) {
         self.opener = opener
@@ -381,6 +417,8 @@ final class LaunchaModel {
         self.refreshInterval = refreshInterval
         self.loadLowkeySites = lowkeySites
         self.loadShortcuts = shortcuts
+        self.windowSource = windows ?? NoOpenWindows()
+        self.windowsAccess = windowsAccess
         let factory = makeServices ?? { policy in
             Services(index: LaunchaAppIndex(home: home, protectedFolders: policy),
                      spotlight: LaunchaSpotlight(home: home, protectedFolders: policy))
@@ -439,6 +477,7 @@ final class LaunchaModel {
         refreshLoop = nil
         stopSpotlight()
         services.spotlight.forget()
+        forgetWindows()
         isExplainingConsent = false
         followsFiles = false
         query = ""
@@ -518,6 +557,13 @@ final class LaunchaModel {
             return nil
         case .emojja:
             onOpenEmojja?()
+            return nil
+        case .windowSwitch:
+            onOpenWindowSwitch?()
+            return nil
+        case .window(let window):
+            // A switch is no launch: no history, no ranking.
+            await windowSource.switchTo(window)
             return nil
         case .lowkeySite(let url):
             outcome = await opener.openLowkeySite(url, name: row.name)
@@ -688,6 +734,7 @@ final class LaunchaModel {
         if scheduleEnabled { entries.append(.schedule) }
         if chattaEnabled { entries.append(.chatta) }
         if emojjaEnabled { entries.append(.emojja) }
+        if windowSwitchEnabled { entries.append(.windowSwitch) }
         entries.append(contentsOf: quicklinks.enumerated().map { LaunchaEntry.quicklink($1, index: $0) })
         entries.append(contentsOf: microApps.map(LaunchaEntry.micro))
         entries.append(contentsOf: lowkeySites.map(LaunchaEntry.site))
@@ -699,7 +746,9 @@ final class LaunchaModel {
         let matches = LaunchaSearch.ranked(for: trimmed, in: entries, ranking: ranking, now: Date(), candidate: \.candidate)
         let appRows = matches.map { $0.row(microFolder: microFolder ?? home) }
         if trimmed.isEmpty { followsFiles = false }
-        var nextRows = appRows
+        // Open windows: one block below apps, quicklinks and the other rows, above files.
+        let windowRows = windowsEnabled ? windowMatches(trimmed) : []
+        var nextRows = appRows + windowRows
         if wantsFiles(trimmed, appsMatch: !appRows.isEmpty) {
             if spotlightQuery != trimmed {
                 // Finished results become the base; while a search is still running, keep the older base.
@@ -740,6 +789,41 @@ final class LaunchaModel {
             nextSelection = 0
         }
         if selection != nextSelection { selection = nextSelection }
+    }
+
+    /// The best open windows for the query, at most `WindowSwitch.launchaLimit`. The first query
+    /// of an open starts the collection when Ting has Accessibility; rows come as apps answer.
+    private func windowMatches(_ trimmed: String) -> [LaunchaRow] {
+        guard !trimmed.isEmpty else { return [] }
+        if !windowsRequested {
+            windowsRequested = true
+            if windowsAccess() { collectWindows() }
+        }
+        return WindowSwitch.launchaMatches(openWindows, query: trimmed).map { window in
+            LaunchaRow(id: "window:" + window.id, kind: .window(window), name: window.displayTitle, detail: window.appName)
+        }
+    }
+
+    private func collectWindows() {
+        let stream = windowSource.windows()
+        let token = generation
+        windowCollection = Task { [weak self] in
+            for await windows in stream {
+                guard let self, self.isOpen, self.generation == token, self.windowsEnabled else { return }
+                self.openWindows = windows
+                self.recompute(keepSelection: true)
+            }
+        }
+    }
+
+    /// Window titles live only while launcha is open.
+    private func forgetWindows() {
+        windowsRequested = false
+        openWindows = []
+        guard let windowCollection else { return }
+        windowCollection.cancel()
+        self.windowCollection = nil
+        windowSource.forget()
     }
 
     /// Minimum query length that searches files while apps also match; shorter queries

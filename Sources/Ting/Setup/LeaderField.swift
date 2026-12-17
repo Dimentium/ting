@@ -169,6 +169,7 @@ final class HotkeyRecording: HotkeyRecordingOwner {
         case .launcher(.chatta): model?.setChattaHotkey(hotkey)
         case .launcher(.emojja): model?.setEmojjaHotkey(hotkey)
         case .launcher(.schedule): model?.setScheduleHotkey(hotkey)
+        case .launcher(.windowSwitch): model?.setWindowSwitchHotkey(hotkey)
         case .schedule(let action): model?.setScheduleShortcut(action, hotkey: hotkey)
         case .micro(let micro): model?.setMicroHotkey(hotkey, for: micro)
         case .window, .quicklink: break
@@ -266,7 +267,12 @@ struct MyScheduleHotkeyField: View {
     var body: some View { WindowHotkeyField(target: .schedule) }
 }
 
-/// The hotkey of a Ting window (launcha, clipbawd, chatta, emojja or My Schedule).
+/// Records the hotkey that opens Switch Window. It starts unset; Clear removes it.
+struct WindowSwitchHotkeyField: View {
+    var body: some View { WindowHotkeyField(target: .windowSwitch) }
+}
+
+/// The hotkey of a Ting window (launcha, clipbawd, chatta, emojja, My Schedule or Switch Window).
 private struct WindowHotkeyField: View {
     let target: LauncherHotkey
     @Environment(AppModel.self) private var model
@@ -278,6 +284,7 @@ private struct WindowHotkeyField: View {
         case .chatta: "Chatta"
         case .emojja: "Emojja"
         case .schedule: "My Schedule"
+        case .windowSwitch: "Switch Window"
         default: "launcha"
         }
     }
@@ -287,6 +294,7 @@ private struct WindowHotkeyField: View {
         case .chatta: model.config.chatta.hotkey
         case .emojja: model.config.emojja.hotkey
         case .schedule: model.config.schedule.hotkey
+        case .windowSwitch: model.config.windowSwitch.hotkey
         default: model.config.launcha.hotkey
         }
     }
@@ -296,6 +304,7 @@ private struct WindowHotkeyField: View {
         case .chatta: model.chattaHotkeyProblem
         case .emojja: model.emojjaHotkeyProblem
         case .schedule: model.scheduleHotkeyProblem
+        case .windowSwitch: model.windowSwitchHotkeyProblem
         default: model.launchaHotkeyProblem
         }
     }
@@ -305,6 +314,7 @@ private struct WindowHotkeyField: View {
         case .chatta: model.setChattaHotkey(hotkey)
         case .emojja: model.setEmojjaHotkey(hotkey)
         case .schedule: model.setScheduleHotkey(hotkey)
+        case .windowSwitch: model.setWindowSwitchHotkey(hotkey)
         default: model.setLaunchaHotkey(hotkey)
         }
     }
