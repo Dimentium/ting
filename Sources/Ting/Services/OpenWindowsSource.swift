@@ -42,15 +42,32 @@ struct WindowSwitchTarget: Sendable, Equatable {
     var name: String
 }
 
-/// The real source: Accessibility calls run off the main thread, one task per app, each call with
-/// `WindowAccessibilityWorker.messagingTimeout`. An app that has not answered by `deadline` gives
-/// no rows, and the list never waits for it.
+/// Stops a collection's readers: set when the list closes or the deadline passes. Readers check it
+/// before every window, so no title is read after that.
+final class WindowReadCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+    func cancel() { lock.withLock { cancelled = true } }
+}
+
+/// The real source: Accessibility calls run on a GCD queue of their own, never on Swift's
+/// cooperative threads, one work item per app, each call with
+/// `WindowAccessibilityWorker.messagingTimeout`. A blocked call holds only its own thread, so
+/// responsive apps and the deadline never wait behind it. An app that has not answered by
+/// `deadline` gives no rows; closing the list or the deadline stops every reader.
 @MainActor
 final class SystemOpenWindows: OpenWindowsSource {
-    typealias Reader = @Sendable (WindowSwitchTarget) -> (WindowSwitchApp, [AXElementBox])
+    /// nil when the collection was cancelled before the app was read.
+    typealias Reader = @Sendable (WindowSwitchTarget, WindowReadCancellation) -> (WindowSwitchApp, [AXElementBox])?
 
     /// The longest a collection waits for the slowest app.
     nonisolated static let deadline: Duration = .seconds(2)
+    /// Where the window list and Accessibility are read. GCD adds threads when its work items
+    /// block in the kernel, as Accessibility calls to a busy app do.
+    nonisolated static let readers = DispatchQueue(label: "io.bobuk.ting.window-switch", qos: .userInitiated,
+                                                   attributes: .concurrent)
 
     private let runningApps: @MainActor () -> [WindowSwitchTarget]
     private let readScreen: @Sendable () -> WindowSwitchScreen
@@ -66,7 +83,7 @@ final class SystemOpenWindows: OpenWindowsSource {
          readApp: Reader? = nil, deadline: Duration = SystemOpenWindows.deadline) {
         self.runningApps = runningApps ?? { SystemOpenWindows.regularApps() }
         self.readScreen = readScreen ?? { WindowListReader.screen() }
-        self.readApp = readApp ?? { AXWindowReader.windows(of: $0) }
+        self.readApp = readApp ?? { AXWindowReader.windows(of: $0, cancel: $1) }
         self.deadline = deadline
     }
 
@@ -82,34 +99,50 @@ final class SystemOpenWindows: OpenWindowsSource {
 
     func windows() -> AsyncStream<[OpenWindow]> {
         let apps = runningApps()
-        let readScreen = readScreen, readApp = readApp, deadline = deadline
+        let readScreen = readScreen, readApp = readApp
+        let queue = Self.readers
+        let cancel = WindowReadCancellation()
         elements = [:]
+        let (answers, feed) = AsyncStream<(WindowSwitchApp, [AXElementBox])>.makeStream()
+        // The deadline runs on GCD too: blocked readers cannot delay it.
+        let (seconds, attoseconds) = deadline.components
+        let nanoseconds = Int(seconds) * 1_000_000_000 + Int(attoseconds / 1_000_000_000)
+        queue.asyncAfter(deadline: .now() + .nanoseconds(nanoseconds)) {
+            cancel.cancel()
+            feed.finish()
+        }
         return AsyncStream { continuation in
             let task = Task { [weak self] in
-                let screen = await Task.detached(priority: .userInitiated) { readScreen() }.value
-                // Each app on its own task: a reader blocked in a hung app holds only its own thread.
-                let (answers, feed) = AsyncStream<(WindowSwitchApp, [AXElementBox])>.makeStream()
-                for app in apps {
-                    Task.detached(priority: .userInitiated) { feed.yield(readApp(app)) }
+                let screen = await withCheckedContinuation { (done: CheckedContinuation<WindowSwitchScreen, Never>) in
+                    queue.async { done.resume(returning: readScreen()) }
                 }
-                let timer = Task.detached {
-                    try? await Task.sleep(for: deadline)
-                    feed.finish()
+                // Closed or out of time while the window list was read: start no reader.
+                if !Task.isCancelled, !cancel.isCancelled {
+                    for app in apps {
+                        queue.async {
+                            guard !cancel.isCancelled, let answer = readApp(app, cancel), !cancel.isCancelled else { return }
+                            feed.yield(answer)
+                        }
+                    }
+                    var answered: [Int32: WindowSwitchApp] = [:]
+                    var iterator = answers.makeAsyncIterator()
+                    if apps.isEmpty { continuation.yield([]) }
+                    while !apps.isEmpty, answered.count < apps.count, !Task.isCancelled {
+                        guard let (app, boxes) = await iterator.next() else { break }
+                        answered[app.pid] = app
+                        self?.elements[app.pid] = boxes
+                        continuation.yield(WindowSwitch.list(apps: apps.compactMap { answered[$0.pid] }, screen: screen))
+                    }
                 }
-                var answered: [Int32: WindowSwitchApp] = [:]
-                var iterator = answers.makeAsyncIterator()
-                if apps.isEmpty { continuation.yield([]) }
-                while !apps.isEmpty, answered.count < apps.count, !Task.isCancelled {
-                    guard let (app, boxes) = await iterator.next() else { break }
-                    answered[app.pid] = app
-                    self?.elements[app.pid] = boxes
-                    continuation.yield(WindowSwitch.list(apps: apps.compactMap { answered[$0.pid] }, screen: screen))
-                }
-                timer.cancel()
+                cancel.cancel()
                 feed.finish()
                 continuation.finish()
             }
-            continuation.onTermination = { _ in task.cancel() }
+            continuation.onTermination = { _ in
+                cancel.cancel()
+                feed.finish()
+                task.cancel()
+            }
         }
     }
 
@@ -167,7 +200,10 @@ enum WindowListReader {
 /// The Accessibility calls of Switch Window, on the thread they are called from.
 enum AXWindowReader {
     /// Standard windows and dialogs, with a size, in the app's Accessibility order.
-    nonisolated static func windows(of app: WindowSwitchTarget) -> (WindowSwitchApp, [AXElementBox]) {
+    /// nil once `cancel` is set: the list closed or the deadline passed, so nothing more is read.
+    nonisolated static func windows(of app: WindowSwitchTarget,
+                                    cancel: WindowReadCancellation) -> (WindowSwitchApp, [AXElementBox])? {
+        guard !cancel.isCancelled else { return nil }
         let pid = app.pid, bundleID = app.bundleID, name = app.name
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, WindowAccessibilityWorker.messagingTimeout)
@@ -179,6 +215,7 @@ enum AXWindowReader {
         var windows: [WindowSwitchApp.Window] = []
         var boxes: [AXElementBox] = []
         for window in list {
+            guard !cancel.isCancelled else { return nil }
             AXUIElementSetMessagingTimeout(window, WindowAccessibilityWorker.messagingTimeout)
             guard isSwitchable(window) else { continue }
             windows.append(WindowSwitchApp.Window(title: string(window, kAXTitleAttribute) ?? "",

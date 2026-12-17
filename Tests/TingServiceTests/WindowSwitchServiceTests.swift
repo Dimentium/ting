@@ -253,23 +253,25 @@ final class WindowSwitchServiceTests: XCTestCase {
 
     // MARK: The real collector, with fake apps
 
+    nonisolated private static func answer(_ app: WindowSwitchTarget, _ title: String) -> (WindowSwitchApp, [AXElementBox]) {
+        (WindowSwitchApp(pid: app.pid, bundleID: app.bundleID, name: app.name, windows: [.init(title: title)]), [])
+    }
+
     func testRowsComeBeforeAHungAppAndItsTimeoutGivesNoRows() async throws {
         let release = DispatchSemaphore(value: 0)
+        let sawCancel = Flag()
         addTeardownBlock { release.signal() }
         let fast = WindowSwitchTarget(pid: 201, bundleID: "com.example.fast", name: "Fast")
         let hung = WindowSwitchTarget(pid: 202, bundleID: "com.example.hung", name: "Hung")
         let source = SystemOpenWindows(
             runningApps: { [hung, fast] },
             readScreen: { WindowSwitchScreen(frontToBack: [202, 201], withWindows: [201, 202]) },
-            readApp: { app in
-                if app.pid == 202 {
-                    // An app that never answers in time.
-                    _ = release.wait(timeout: .now() + 5)
-                    return (WindowSwitchApp(pid: app.pid, bundleID: app.bundleID, name: app.name,
-                                            windows: [.init(title: "Late")]), [])
-                }
-                return (WindowSwitchApp(pid: app.pid, bundleID: app.bundleID, name: app.name,
-                                        windows: [.init(title: "Notes")]), [])
+            readApp: { app, cancel in
+                guard app.pid == 202 else { return Self.answer(app, "Notes") }
+                // An app that does not answer in time.
+                _ = release.wait(timeout: .now() + 5)
+                if cancel.isCancelled { sawCancel.set() }
+                return Self.answer(app, "Late")
             },
             deadline: .milliseconds(300))
         let clock = ContinuousClock()
@@ -280,8 +282,117 @@ final class WindowSwitchServiceTests: XCTestCase {
         XCTAssertEqual(lists.first?.map(\.displayTitle), ["Notes"], "the fast app's rows come first")
         XCTAssertFalse(lists.joined().contains { $0.appName == "Hung" }, "a hung app gives an empty result")
         XCTAssertLessThan(elapsed, .seconds(2), "the hung app does not hold the list")
+        // The deadline told the hung reader to stop.
+        release.signal()
+        try await wait("hung reader saw the deadline") { sawCancel.isSet }
         // A window that is gone (no element kept) only activates its app; nothing crashes.
         await source.switchTo(OpenWindow(pid: Int32.max - 7, bundleID: nil, appName: "Gone", title: "Gone", index: 3))
         source.forget()
     }
+
+    /// More blocked apps than Swift's cooperative pool has threads: responsive apps and the
+    /// deadline still come on time, because readers run on their own GCD queue.
+    func testManyBlockedAppsDelayNeitherOtherAppsNorTheDeadline() async throws {
+        let blocked = min(48, ProcessInfo.processInfo.activeProcessorCount * 3)
+        let release = DispatchSemaphore(value: 0)
+        addTeardownBlock { for _ in 0..<blocked { release.signal() } }
+        let hung = (0..<blocked).map { WindowSwitchTarget(pid: Int32(1000 + $0), bundleID: nil, name: "Hung \($0)") }
+        let fast = WindowSwitchTarget(pid: 999, bundleID: nil, name: "Fast")
+        let source = SystemOpenWindows(
+            runningApps: { hung + [fast] },
+            readScreen: { WindowSwitchScreen(frontToBack: [999], withWindows: [999]) },
+            readApp: { app, _ in
+                guard app.pid == 999 else {
+                    _ = release.wait(timeout: .now() + 5)
+                    return Self.answer(app, "Late")
+                }
+                // The responsive app answers after the blocked ones have taken their threads.
+                Thread.sleep(forTimeInterval: 0.05)
+                return Self.answer(app, "Ready")
+            },
+            deadline: .milliseconds(400))
+        let clock = ContinuousClock()
+        let start = clock.now
+        var firstRows: Duration?
+        var titles: [String] = []
+        for await list in source.windows() {
+            if firstRows == nil, !list.isEmpty { firstRows = clock.now - start }
+            titles = list.map(\.displayTitle)
+        }
+        let finished = clock.now - start
+        XCTAssertEqual(titles, ["Ready"])
+        XCTAssertLessThan(try XCTUnwrap(firstRows), .milliseconds(400), "the responsive app's rows came before the deadline")
+        XCTAssertLessThan(finished, .milliseconds(1500), "the deadline ended the collection on time")
+    }
+
+    func testClosingDuringTheWindowListStartsNoReader() async throws {
+        let screenGate = DispatchSemaphore(value: 0)
+        let readingScreen = Flag()
+        let readers = Counter()
+        addTeardownBlock { screenGate.signal() }
+        let app = WindowSwitchTarget(pid: 301, bundleID: nil, name: "Browser")
+        let source = SystemOpenWindows(
+            runningApps: { [app] },
+            readScreen: {
+                readingScreen.set()
+                _ = screenGate.wait(timeout: .now() + 5)
+                return WindowSwitchScreen(frontToBack: [301], withWindows: [301])
+            },
+            readApp: { app, _ in
+                readers.add()
+                return Self.answer(app, "Secret title")
+            })
+        let stream = source.windows()
+        let consumer = Task { for await _ in stream {} }
+        try await wait("window list read") { readingScreen.isSet }
+        consumer.cancel()  // the list closes
+        screenGate.signal()
+        await consumer.value
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(readers.value, 0, "no app is read after the list closed")
+    }
+
+    func testClosingTellsRunningReadersToStop() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let reading = Flag()
+        let sawCancel = Flag()
+        addTeardownBlock { gate.signal() }
+        let app = WindowSwitchTarget(pid: 401, bundleID: nil, name: "Browser")
+        let source = SystemOpenWindows(
+            runningApps: { [app] },
+            readScreen: { WindowSwitchScreen(frontToBack: [401], withWindows: [401]) },
+            readApp: { app, cancel in
+                reading.set()
+                // Between two windows of a slow app.
+                _ = gate.wait(timeout: .now() + 5)
+                if cancel.isCancelled { sawCancel.set() }
+                return Self.answer(app, "Secret title")
+            })
+        let stream = source.windows()
+        let consumer = Task { for await _ in stream {} }
+        try await wait("reader started") { reading.isSet }
+        consumer.cancel()
+        await consumer.value
+        gate.signal()
+        try await wait("reader saw the close") { sawCancel.isSet }
+        // The real reader reads nothing once told to stop.
+        let stopped = WindowReadCancellation()
+        stopped.cancel()
+        XCTAssertNil(AXWindowReader.windows(of: app, cancel: stopped))
+    }
+}
+
+/// Set once from any thread.
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}
+
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func add() { lock.withLock { count += 1 } }
 }
