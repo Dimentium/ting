@@ -538,6 +538,9 @@ final class LaunchaModel {
         guard isOpen, let row = selectedRow else { return nil }
         let revealURL = row.revealURL
         if reveal, revealURL == nil { return nil }
+        // Resolve a window switch before close(): it forgets the elements the switch needs.
+        var switchToWindow: WindowSwitchAction?
+        if !reveal, case .window(let window) = row.kind { switchToWindow = windowSource.switcher(for: window) }
         onRequestClose?()
         close()
         if reveal, let revealURL { return opener.reveal(revealURL) }
@@ -561,9 +564,9 @@ final class LaunchaModel {
         case .windowSwitch:
             onOpenWindowSwitch?()
             return nil
-        case .window(let window):
+        case .window:
             // A switch is no launch: no history, no ranking.
-            await windowSource.switchTo(window)
+            await switchToWindow?()
             return nil
         case .lowkeySite(let url):
             outcome = await opener.openLowkeySite(url, name: row.name)
