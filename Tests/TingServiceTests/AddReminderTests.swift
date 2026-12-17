@@ -82,4 +82,16 @@ final class AddReminderTests: XCTestCase {
         XCTAssertTrue(failure.output.stderr.contains("Automation denied"))
         XCTAssertTrue(failure.output.stdout.isEmpty)
     }
+
+    func testAddReminderTrimsOuterWhitespaceOnly() async throws {
+        let (app, base, dir) = try fixture()
+        var runner = base
+        runner.interact = { _ in "" }
+        let recorded = dir.appendingPathComponent("title")
+        for (input, expected) in [("  \tDemo title \n", "Demo title"), (" a  b ", "a  b")] {
+            let result = await runner.run(app, values: ["title": input])
+            guard case .success = result else { return XCTFail("\(result)") }
+            XCTAssertEqual(try String(contentsOf: recorded, encoding: .utf8), expected)
+        }
+    }
 }

@@ -18,7 +18,23 @@ steps:
       Continue adds this reminder to your default list in Apple Reminders.
   - preview: text
   - command: |
-      osascript - "$TING_TITLE" >/dev/null <<'APPLESCRIPT' || exit $?
+      title=$TING_TITLE
+      tab=$(printf '\t')
+      nl='
+      '
+      while :; do
+          case $title in
+              ' '*|"$tab"*|"$nl"*) title=${title#?} ;;
+              *) break ;;
+          esac
+      done
+      while :; do
+          case $title in
+              *' '|*"$tab"|*"$nl") title=${title%?} ;;
+              *) break ;;
+          esac
+      done
+      osascript - "$title" >/dev/null <<'APPLESCRIPT' || exit $?
       on run argv
           set reminderTitle to item 1 of argv
           try
