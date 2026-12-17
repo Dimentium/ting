@@ -65,6 +65,15 @@
       "sha256": "564ef957cddbedd06b8d6048331b4aa6bbde75f7c19612845b462fa56ed7ea03"
     },
     {
+      "id": "add-reminder",
+      "title": "Add Reminder",
+      "description": "Add an undated reminder to the default list in Apple Reminders.",
+      "dataAccess": "Sends the title you enter to Apple Reminders after review and adds it to the default list. No network requests from Ting; Reminders may sync the list.",
+      "requirements": "Apple Reminders with a default list and macOS Automation permission for Ting to control Reminders. No additional tools.",
+      "minimumTingVersion": "0.7.28",
+      "sha256": "8f497c2c6020c9fb1daa5be50d560aae084beff66a7df216beeeacbec9edaa05"
+    },
+    {
       "id": "toggle-macos-theme",
       "title": "Toggle macOS Theme",
       "description": "Switch macOS between light and dark appearance.",
