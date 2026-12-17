@@ -32,6 +32,9 @@ final class WindowLayoutServiceTests: XCTestCase {
         private(set) var started: [(Duration, LayoutApp, [LiveLayoutWindow])] = []
         private(set) var unhidden: [Int32] = []
         private(set) var placed: [(pid: Int32, id: Int, frame: WindowRect, at: Duration)] = []
+        /// Window ids that refuse this many more moves, as a starting app may.
+        var refusals: [Int: Int] = [:]
+        private(set) var refused: [Int] = []
 
         init(clock: TestClock) { self.clock = clock }
 
@@ -67,6 +70,11 @@ final class WindowLayoutServiceTests: XCTestCase {
         }
 
         func place(_ window: LiveLayoutWindow, pid: Int32, frame: WindowRect, visibleFrame: WindowRect) async -> Bool {
+            if let left = refusals[window.id], left > 0 {
+                refusals[window.id] = left - 1
+                refused.append(window.id)
+                return false
+            }
             placed.append((pid, window.id, frame, clock.elapsed))
             return true
         }
@@ -159,6 +167,26 @@ final class WindowLayoutServiceTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(clock.elapsed, WindowLayoutService.launchWait)
         XCTAssertLessThan(clock.elapsed, WindowLayoutService.launchWait + WindowLayoutService.pollInterval * 2)
         XCTAssertEqual(system.placed.map(\.id), [300], "Each live window is used once")
+    }
+
+    func testWindowOfAStartingAppThatRefusesAMoveIsTriedAgain() async {
+        let clock = TestClock()
+        let system = FakeSystem(clock: clock)
+        system.screenList = [main]
+        system.installed["com.apple.dt.Xcode"] = "Xcode"
+        system.launches["com.apple.dt.Xcode"] = .init(
+            startsAfter: .seconds(1), app: LayoutApp(pid: 90, bundleID: "com.apple.dt.Xcode", name: "Xcode", isHidden: false),
+            windows: [live(900, 0, "Package.swift")])
+        system.refusals[900] = 2
+        let (service, box) = service(system, clock: clock)
+
+        let problems = await service.restore(WindowLayout(name: "dev", windows: [saved("com.apple.dt.Xcode", "Package.swift", 0, on: main)]))
+
+        XCTAssertEqual(problems, [])
+        XCTAssertEqual(box.toasts, [])
+        XCTAssertEqual(system.refused, [900, 900])
+        XCTAssertEqual(system.placed.map(\.id), [900])
+        XCTAssertLessThan(clock.elapsed, WindowLayoutService.launchWait, "Placed before the limit, not given up on")
     }
 
     func testMissingAppAndMissingWindowGiveOneToastThatNamesBoth() async {

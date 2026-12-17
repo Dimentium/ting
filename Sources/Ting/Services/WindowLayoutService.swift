@@ -203,12 +203,13 @@ final class WindowLayoutService {
         for match in matches {
             let saved = state.saved[remaining[match.saved]]
             let window = free[match.live]
-            state.usedLive.insert(window.id)
             guard let screenIndex = WindowLayoutGeometry.screen(for: saved.display, among: screens) else { continue }
             let screen = screens[screenIndex]
             let frame = WindowLayoutGeometry.frame(for: saved.frame, in: screen.visibleFrame)
+            // A window that refused the move stays free: a starting app may accept it at the next poll.
             if await system.place(window, pid: pid, frame: frame, visibleFrame: screen.visibleFrame) {
                 state.placed.insert(remaining[match.saved])
+                state.usedLive.insert(window.id)
             }
         }
     }
