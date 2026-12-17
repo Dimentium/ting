@@ -1,4 +1,4 @@
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Grigory Bakunov. 0BSD license.</string>
-    <key>NSAppleEventsUsageDescription</key><string>Ting reads the Finder selection or the browser tab for the micro-apps that ask for it.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Ting uses Automation for micro-apps you run, such as reading a Finder selection or browser tab, or adding a reminder to Apple Reminders.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Ting shows upcoming events and availability, and opens recognized meeting links from My Schedule.</string>
     <key>SUEnableAutomaticChecks</key><true/>
