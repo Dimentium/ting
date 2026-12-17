@@ -71,7 +71,7 @@
       "dataAccess": "Sends the title you enter to Apple Reminders after review and adds it to the default list. No network requests from Ting; Reminders may sync the list.",
       "requirements": "Apple Reminders with a default list and macOS Automation permission for Ting to control Reminders. No additional tools.",
       "minimumTingVersion": "0.7.28",
-      "sha256": "c4d060a8a539d66ee12ee2a435ff487b78836404863389bcbd41d181ccb1aebf"
+      "sha256": "8f497c2c6020c9fb1daa5be50d560aae084beff66a7df216beeeacbec9edaa05"
     },
     {
       "id": "toggle-macos-theme",

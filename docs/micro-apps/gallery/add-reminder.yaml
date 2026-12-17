@@ -23,18 +23,19 @@ steps:
           set reminderTitle to item 1 of argv
           try
               tell application id "com.apple.reminders"
-                  set targetList to default list
-                  if targetList is missing value then
-                      error "No default Reminders list is available."
-                  end if
-                  tell targetList
-                      make new reminder with properties {name:reminderTitle}
-                  end tell
+                  -- Resolve the default list without round-tripping its ID.
+                  make new reminder at end of reminders of default list ¬
+                      with properties {name:reminderTitle}
               end tell
           on error errorMessage number errorNumber
               if errorNumber is -1743 then
                   set hint to "Allow Ting to control Reminders in " & ¬
                       "System Settings > Privacy & Security > Automation."
+                  error hint number errorNumber
+              else if errorNumber is -1728 then
+                  set hint to "Reminders could not reach its default list. " & ¬
+                      "Choose a list outside any group in Reminders > " & ¬
+                      "Settings > Default List and try again."
                   error hint number errorNumber
               end if
               error errorMessage number errorNumber

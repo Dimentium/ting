@@ -57,8 +57,8 @@ final class AddReminderTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: recordedTitle, encoding: .utf8), title)
         let script = try String(contentsOf: dir.appendingPathComponent("script"), encoding: .utf8)
         XCTAssertTrue(script.contains("item 1 of argv"))
-        XCTAssertTrue(script.contains("default list"))
-        XCTAssertTrue(script.contains("make new reminder"))
+        XCTAssertTrue(script.contains("make new reminder at end of reminders of default list"))
+        XCTAssertFalse(script.contains("set targetList to default list"))
         XCTAssertFalse(script.contains(title))
     }
 
