@@ -229,8 +229,10 @@ final class WindowSwitchController: NSObject {
         guard isOpen else { return nil }
         if let index { state.select(index) }
         guard let window = state.selected else { return nil }
+        // Resolve before close(): it forgets the elements the switch needs.
+        let switchToWindow = source.switcher(for: window)
         close()
-        return Task { [source] in await source.switchTo(window) }
+        return Task { await switchToWindow() }
     }
 
     private func load() {

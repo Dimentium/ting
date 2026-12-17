@@ -13,11 +13,21 @@ protocol OpenWindowsSource: AnyObject {
     /// answers, so a list can show rows at once; finishes when every app answered or timed out.
     /// Cancelling the consumer stops the collection.
     func windows() -> AsyncStream<[OpenWindow]>
-    /// Brings `window` to the front: unminimizes it, makes it main, raises it, then activates its
-    /// app. For an "on another Space" row, and for a window that has gone, only the app.
-    func switchTo(_ window: OpenWindow) async
+    /// The switch to `window`, resolved now from the last collection: run it after the list closed.
+    /// It brings the window to the front (unminimizes it, makes it main, raises it), then activates
+    /// its app. For an "on another Space" row, and for a window that has gone, only the app.
+    /// A list resolves its switch before `forget()`, which drops what the switch needs.
+    func switcher(for window: OpenWindow) -> WindowSwitchAction
     /// The list closed: drop whatever the last collection kept.
     func forget()
+}
+
+/// A resolved switch to one window; it keeps what it needs, so `forget()` does not affect it.
+typealias WindowSwitchAction = @MainActor () async -> Void
+
+extension OpenWindowsSource {
+    /// Resolves and runs the switch at once.
+    func switchTo(_ window: OpenWindow) async { await switcher(for: window)() }
 }
 
 extension OpenWindow {
@@ -31,7 +41,7 @@ extension OpenWindow {
 @MainActor
 final class NoOpenWindows: OpenWindowsSource {
     func windows() -> AsyncStream<[OpenWindow]> { AsyncStream { $0.finish() } }
-    func switchTo(_ window: OpenWindow) async {}
+    func switcher(for window: OpenWindow) -> WindowSwitchAction { {} }
     func forget() {}
 }
 
@@ -73,18 +83,24 @@ final class SystemOpenWindows: OpenWindowsSource {
     private let readScreen: @Sendable () -> WindowSwitchScreen
     private let readApp: Reader
     private let deadline: Duration
+    private let bringForward: @Sendable (AXElementBox) -> Bool
+    private let activate: @MainActor (Int32) -> Void
     /// The Accessibility elements of the last collection, by pid, in the order of `OpenWindow.index`.
     /// Replaced by the next collection; they never leave this process.
     private var elements: [Int32: [AXElementBox]] = [:]
 
-    /// The defaults read this Mac; tests pass fake apps, screen and readers.
+    /// The defaults read and switch this Mac; tests pass fake apps, screen, readers and switch calls.
     init(runningApps: (@MainActor () -> [WindowSwitchTarget])? = nil,
          readScreen: (@Sendable () -> WindowSwitchScreen)? = nil,
-         readApp: Reader? = nil, deadline: Duration = SystemOpenWindows.deadline) {
+         readApp: Reader? = nil, deadline: Duration = SystemOpenWindows.deadline,
+         bringForward: (@Sendable (AXElementBox) -> Bool)? = nil,
+         activate: (@MainActor (Int32) -> Void)? = nil) {
         self.runningApps = runningApps ?? { SystemOpenWindows.regularApps() }
         self.readScreen = readScreen ?? { WindowListReader.screen() }
         self.readApp = readApp ?? { AXWindowReader.windows(of: $0, cancel: $1) }
         self.deadline = deadline
+        self.bringForward = bringForward ?? { AXWindowReader.bringForward($0) }
+        self.activate = activate ?? { SystemOpenWindows.activate(pid: $0) }
     }
 
     /// Dock apps other than Ting.
@@ -146,17 +162,21 @@ final class SystemOpenWindows: OpenWindowsSource {
         }
     }
 
-    func switchTo(_ window: OpenWindow) async {
+    /// Takes the window's element now, while the collection still holds it.
+    func switcher(for window: OpenWindow) -> WindowSwitchAction {
         let box = window.isOnOtherSpace ? nil : elements[window.pid].flatMap { $0.indices.contains(window.index) ? $0[window.index] : nil }
-        if let box {
-            _ = await Task.detached(priority: .userInitiated) { AXWindowReader.bringForward(box) }.value
+        let bringForward = bringForward, activate = activate, pid = window.pid
+        return {
+            if let box {
+                _ = await Task.detached(priority: .userInitiated) { bringForward(box) }.value
+            }
+            activate(pid)
         }
-        activate(pid: window.pid)
     }
 
     /// Activates the app; with Desktop & Dock › "When switching to an application, switch to a
     /// Space with open windows" macOS goes to its Space.
-    private func activate(pid: Int32) {
+    static func activate(pid: Int32) {
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
         if app.isHidden { app.unhide() }
         app.activate(options: [])

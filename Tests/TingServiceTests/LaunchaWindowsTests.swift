@@ -43,7 +43,7 @@ final class LaunchaWindowsTests: XCTestCase {
         var note: URL
     }
 
-    private func makeModel(trusted: Bool = true) throws -> Fixture {
+    private func makeModel(trusted: Bool = true, source custom: OpenWindowsSource? = nil) throws -> Fixture {
         let apps = root.appendingPathComponent("Applications")
         try FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
         for (name, id) in [("Zeta", "io.bobuk.zeta"), ("Alpha", "io.bobuk.alpha")] {
@@ -65,7 +65,7 @@ final class LaunchaWindowsTests: XCTestCase {
         let model = LaunchaModel(opener: opener, historyStore: history,
                                  consent: LaunchaConsentStore(url: root.appendingPathComponent("consent.json")),
                                  usageStore: LaunchaHistoryStore(url: root.appendingPathComponent("usage.json")),
-                                 home: home, windows: source, windowsAccess: access.check,
+                                 home: home, windows: custom ?? source, windowsAccess: access.check,
                                  makeServices: { policy in
             LaunchaModel.Services(
                 index: LaunchaAppIndex(home: home, protectedFolders: policy, roots: [apps]),
@@ -194,6 +194,28 @@ final class LaunchaWindowsTests: XCTestCase {
         XCTAssertEqual(model.rows.filter(\.isApp).map(\.id), ranked)
         XCTAssertNil(window.shortcutTarget)
         model.close()
+    }
+
+    /// Activating a window row closes launcha, which forgets the collected elements; the switch
+    /// still brings that window forward, not only its app.
+    func testActivatingAWindowRowBringsTheCollectedWindowForward() async throws {
+        let system = RecordingSystemWindows(titles: ["zeta front", "zeta minimized"])
+        let fixture = try makeModel(source: system.source)
+        let model = fixture.model
+        model.windowSwitchEnabled = true
+        model.open()
+        try await wait("index") { model.hasIndex }
+        model.query = "zeta minimized"
+        try await wait("window row") { model.rows.contains(where: \.isWindow) }
+        let row = try XCTUnwrap(model.rows.first(where: \.isWindow))
+        XCTAssertEqual(row.name, "zeta minimized")
+        model.select(row.id)
+        let outcome = await model.activateSelection()
+        XCTAssertNil(outcome)
+        XCTAssertFalse(model.isOpen)
+        XCTAssertEqual(system.broughtForward, [AXUIElementGetPidOf(RecordingSystemWindows.element(1))])
+        XCTAssertEqual(system.activated, [RecordingSystemWindows.app.pid])
+        XCTAssertTrue(fixture.opener.opened.isEmpty)
     }
 
     func testWithoutAccessibilityNoBlockAndNoCallsAndNoPermissionWindow() async throws {

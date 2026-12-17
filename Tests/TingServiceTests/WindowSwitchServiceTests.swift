@@ -31,7 +31,7 @@ final class FakeOpenWindows: OpenWindowsSource {
         continuation?.yield(next)
     }
 
-    func switchTo(_ window: OpenWindow) async { switched.append(window) }
+    func switcher(for window: OpenWindow) -> WindowSwitchAction { { self.switched.append(window) } }
     func forget() { forgets += 1 }
 }
 
@@ -178,6 +178,27 @@ final class WindowSwitchServiceTests: XCTestCase {
         await model.windowSwitch.choose()?.value
         XCTAssertEqual(source.switched.last?.isOnOtherSpace, true)
         XCTAssertEqual(source.switched.last?.pid, 104)
+    }
+
+    /// Return closes the list, and closing forgets the collected elements; the switch still gets the
+    /// chosen window's element, so a background or minimized window comes forward, not only its app.
+    func testReturnBringsTheCollectedWindowForwardAfterTheListForgets() async throws {
+        let system = RecordingSystemWindows(titles: ["Front", "Minimized back"])
+        let switcher = WindowSwitchController(source: system.source, access: AccessibilityAccess(check: { true }),
+                                              presentsWindow: false)
+        switcher.open()
+        try await wait("rows") { switcher.state.windows.count == 2 }
+        switcher.state.query = "minimized"
+        let task = try XCTUnwrap(switcher.choose())
+        XCTAssertFalse(switcher.isOpen)
+        await task.value
+        XCTAssertEqual(system.broughtForward, [AXUIElementGetPidOf(RecordingSystemWindows.element(1))])
+        XCTAssertEqual(system.activated, [RecordingSystemWindows.app.pid])
+        // The next collection starts empty: a later switch to a gone window only activates its app.
+        await system.source.switchTo(switcher.state.windows.first ?? OpenWindow(
+            pid: RecordingSystemWindows.app.pid, bundleID: nil, appName: "Editor", title: "Front", index: 0))
+        XCTAssertEqual(system.broughtForward.count, 1)
+        XCTAssertEqual(system.activated.count, 2)
     }
 
     func testTitlesLiveOnlyWhileTheListIsOpen() async throws {
@@ -429,6 +450,13 @@ final class WindowSwitchServiceTests: XCTestCase {
 }
 
 /// Set once from any thread.
+/// The pid behind an Accessibility element.
+func AXUIElementGetPidOf(_ element: AXUIElement) -> Int32 {
+    var pid: pid_t = 0
+    AXUIElementGetPid(element, &pid)
+    return pid
+}
+
 final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
@@ -441,4 +469,49 @@ final class Counter: @unchecked Sendable {
     private var count = 0
     var value: Int { lock.withLock { count } }
     func add() { lock.withLock { count += 1 } }
+}
+
+/// A `SystemOpenWindows` with one fake app and synthetic Accessibility elements; it records what the
+/// switch would bring forward and activate instead of touching this Mac's windows.
+@MainActor
+final class RecordingSystemWindows {
+    /// Element of window `index` of the fake app: an application element of a pid no app uses,
+    /// so `AXUIElementGetPid` tells the windows apart.
+    nonisolated static func element(_ index: Int) -> AXUIElement { AXUIElementCreateApplication(Int32(70_000 + index)) }
+
+    static let app = WindowSwitchTarget(pid: Int32.max - 11, bundleID: "com.example.editor", name: "Editor")
+    let source: SystemOpenWindows
+    private let raised = Raised()
+    private let activations = Activations()
+    /// pids the switch activated, in order.
+    var activated: [Int32] { activations.pids }
+
+    /// pids of the elements the switch brought forward, in order.
+    var broughtForward: [Int32] { raised.pids }
+
+    init(titles: [String]) {
+        let app = Self.app, raised = raised, activations = activations
+        let windows = titles.map { WindowSwitchApp.Window(title: $0) }
+        source = SystemOpenWindows(
+            runningApps: { [app] },
+            readScreen: { WindowSwitchScreen(frontToBack: [app.pid], withWindows: [app.pid]) },
+            readApp: { target, _ in
+                (WindowSwitchApp(pid: target.pid, bundleID: target.bundleID, name: target.name, windows: windows),
+                 windows.indices.map { AXElementBox(element: Self.element($0)) })
+            },
+            bringForward: { box in raised.add(box.element); return true },
+            activate: { activations.pids.append($0) })
+    }
+
+    @MainActor final class Activations { var pids: [Int32] = [] }
+
+    final class Raised: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [Int32] = []
+        var pids: [Int32] { lock.withLock { list } }
+        func add(_ element: AXUIElement) {
+            let pid = AXUIElementGetPidOf(element)
+            lock.withLock { list.append(pid) }
+        }
+    }
 }
