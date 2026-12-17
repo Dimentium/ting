@@ -70,7 +70,7 @@
       "description": "Add an undated reminder to the default list in Apple Reminders.",
       "dataAccess": "Sends the title you enter to Apple Reminders after review and adds it to the default list. No network requests from Ting; Reminders may sync the list.",
       "requirements": "macOS osascript, Apple Reminders with a default list, and Automation permission for Ting to control Reminders.",
-      "minimumTingVersion": "0.7.28",
+      "minimumTingVersion": "0.7.29",
       "sha256": "1cbc1578bd23b16c78ffb11d5cce79d1e3bf5dbd64d5d716d2cbb2681caa8cf0"
     },
     {
