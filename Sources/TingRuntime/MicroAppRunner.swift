@@ -200,6 +200,8 @@ struct MicroAppStepError: Error, Sendable {
         /// The step's own limit (`total == false`) or the micro-app's limit passed.
         case timedOut(seconds: TimeInterval, total: Bool)
         case cancelled
+        case toolNotFound(String)
+        case swiftBuild
         /// Any other failure, with its short note.
         case failed(String)
     }
@@ -327,6 +329,7 @@ package struct MicroAppRunner: Sendable {
 struct MicroAppPipeline: Sendable {
     let runner: MicroAppRunner
     let app: MicroApp
+    let rootID: String
     let path: String
     let base: [String: String]
     /// The values of the params by name; inside a step also its own `params`.
@@ -346,9 +349,10 @@ struct MicroAppPipeline: Sendable {
     init(runner: MicroAppRunner, app: MicroApp, path: String, base: [String: String], params: [String: String],
          context: MicroAppContext = MicroAppContext(), contextEnvironment: [String: String] = [:],
          deadline: Date, limit: TimeInterval, progress: (@Sendable (MicroAppRunProgress) -> Void)?,
-         waiting: MicroAppWaitingClock = MicroAppWaitingClock()) {
+         waiting: MicroAppWaitingClock = MicroAppWaitingClock(), rootID: String? = nil) {
         self.runner = runner
         self.app = app
+        self.rootID = rootID ?? app.id
         self.path = path
         self.base = base
         self.params = params
@@ -452,6 +456,7 @@ struct MicroAppPipeline: Sendable {
         let output = MicroAppRunOutput(stdout: error.stdout, stderr: error.message, stdoutCut: error.stdoutCut, stderrCut: error.stderrCut)
         let note: String
         switch error.reason {
+        case .toolNotFound(let tool): return .toolNotFound(tool)
         case .cancelled:
             return .cancelled(output)
         case .timedOut(_, true):
@@ -460,10 +465,14 @@ struct MicroAppPipeline: Sendable {
             note = MicroAppResultPlan.timeoutNote(seconds: seconds)
         case .exit(let code):
             note = "exit \(code)"
+        case .swiftBuild:
+            note = "Swift compilation failed"
         case .failed(let text):
             note = text
         }
-        return .stepFailed(MicroAppStepFailure(index: index, count: app.steps.count, kind: app.steps[index].kind, note: note, output: output))
+        var failure = MicroAppStepFailure(index: index, count: app.steps.count, kind: app.steps[index].kind, note: note, output: output)
+        if error.reason == .swiftBuild { failure.category = .swiftBuild }
+        return .stepFailed(failure)
     }
 
     // MARK: One step
@@ -556,7 +565,7 @@ struct MicroAppPipeline: Sendable {
                                       params: MicroAppRunRules.paramValues(library.params, values: arguments),
                                       context: context, contextEnvironment: contextEnvironment,
                                       deadline: Date().addingTimeInterval(budget.seconds), limit: budget.seconds, progress: mapped,
-                                      waiting: waiting)
+                                      waiting: waiting, rootID: rootID)
         let result = await nested.run(stdin: stepInput)
         switch result {
         case .success(let out):
@@ -568,7 +577,8 @@ struct MicroAppPipeline: Sendable {
             error.stdout = out.stdout
             throw error
         case .stepFailed(let failure):
-            var error = MicroAppStepError.failed(failure.note, "\(library.name) › \(failure.stepNote): \(failure.output.stderr)")
+            var error = MicroAppStepError(reason: failure.category == .swiftBuild ? .swiftBuild : .failed(failure.note),
+                                          message: "\(library.name) › \(failure.stepNote): \(failure.output.stderr)")
             error.stdout = failure.output.stdout
             error.stdoutCut = failure.output.stdoutCut
             throw error
@@ -577,7 +587,7 @@ struct MicroAppPipeline: Sendable {
             error.stdout = out.stdout
             throw error
         case .toolNotFound(let tool):
-            throw MicroAppStepError.failed("not started", "tool not found: \(tool)")
+            throw MicroAppStepError(reason: .toolNotFound(tool))
         }
     }
 
@@ -596,6 +606,27 @@ struct MicroAppPipeline: Sendable {
             }
             try await runProgram(step, executable: python, arguments: ["-I", "-c", code], code: code, input: stepInput, source: source,
                                  output: output, budget: budget)
+        case .swift(let code):
+            let start = Date()
+            let executable: URL
+            do {
+                executable = try await SwiftProgram.compile(code, timeout: budget.seconds, appID: rootID,
+                                                            toolsInstalled: runner.commandLineToolsInstalled)
+            } catch SwiftProgram.Failure.missingTools {
+                throw MicroAppStepError(reason: .toolNotFound("swiftc (install Xcode or run `xcode-select --install` in Terminal)"))
+            } catch SwiftProgram.Failure.timeout {
+                throw MicroAppStepError(reason: .timedOut(seconds: budget.seconds, total: budget.total))
+            } catch is CancellationError {
+                throw MicroAppStepError(reason: .cancelled)
+            } catch {
+                throw MicroAppStepError(reason: .swiftBuild, message: error.localizedDescription)
+            }
+            let remaining = budget.seconds - Date().timeIntervalSince(start)
+            guard remaining > 0 else {
+                throw MicroAppStepError(reason: .timedOut(seconds: budget.seconds, total: budget.total))
+            }
+            try await runProgram(step, executable: executable.path, arguments: [], code: code, input: stepInput,
+                                 source: source, output: output, budget: (remaining, budget.total))
         case .choose(let prompt, let details):
             let choices = try MicroAppInteraction.choices(from: String(decoding: stepInput, as: UTF8.self))
             let request = MicroAppInteraction.choose(prompt: try render(prompt, input: stepInput), choices: choices,

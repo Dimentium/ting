@@ -43,6 +43,8 @@ public enum MicroAppRunResult: Equatable, Sendable {
 
 /// The failure of one step.
 public struct MicroAppStepFailure: Equatable, Sendable {
+    package enum Category: Sendable { case other, swiftBuild }
+    package var category: Category = .other
     /// 0-based.
     public var index: Int
     public var count: Int

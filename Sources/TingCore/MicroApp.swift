@@ -241,7 +241,7 @@ public enum MicroAppChecker {
     public static let stepCommonKeys = ["id", "stdin", "timeout", "stream", "params"]
     /// Keys of each step kind, besides the kind key and `stepCommonKeys`.
     public static let stepKeys: [MicroAppStep.Kind: [String]] = [
-        .command: ["env"], .python: ["env"],
+        .command: ["env"], .python: ["env"], .swift: ["env"],
         .url: ["method", "query", "headers", "body", "form", "proxy"],
         .ai: ["provider", "model", "key", "system", "base_url", "temperature", "max_tokens", "effort", "proxy"],
         .chatta: ["agent", "model", "effort", "system", "access", "cwd"],
@@ -936,8 +936,8 @@ public enum MicroAppChecker {
             var stream = false
             if let e = keys["stream"], let value = bool(e.value, "\(what).stream") {
                 stream = value
-                if value && !(kind == .command || kind == .python) {
-                    fail(e.value.line, "\(what): only a command or python step can have `stream: true`")
+                if value && !(kind == .command || kind == .python || kind == .swift) {
+                    fail(e.value.line, "\(what): only a command, python or swift step can have `stream: true`")
                 } else if value && index == 0 {
                     fail(e.value.line, "\(what): the first step has no step before it to stream from")
                 } else if value && keys["stdin"] != nil {
@@ -962,7 +962,6 @@ public enum MicroAppChecker {
                 }
                 if kind != .call { ctx.locals = Set(stepParams.map(\.name)) }
             }
-            let locals = ctx.locals
             let stdin = keys["stdin"].flatMap { template($0.value, "\(what).stdin", oneLine: false, nonEmpty: false, ctx: &ctx, usage: &usage) }
             var env: [MicroAppStep.Field] = []
             if let e = keys["env"] {
@@ -982,25 +981,45 @@ public enum MicroAppChecker {
                 }
             }
 
+            // Resolve calls outside the large action switch. Otherwise every nested
+            // library keeps a full parser stack frame alive, even in debug builds.
+            let action: MicroAppStep.Action?
+            if kind == .call {
+                let value = kindEntry.value
+                guard let name = string(value, "\(what).call"), let library = library(name, line: value.line) else { return nil }
+                let argumentLines = keys["params"].map { fieldLines($0.value) } ?? []
+                checkArguments(stepParams, lines: argumentLines, library: library, what: what, line: line)
+                usage.context.formUnion(library.context)
+                action = .call(library)
+            } else {
+                action = checkAction(kind, value: kindEntry.value, keys: keys, line: line, ctx: &ctx, usage: &usage)
+            }
+            guard issues.count == before, let action else { return nil }
+            return MicroAppStep(id: id, action: action, stdin: stdin, env: env, timeLimit: stepTime, stream: stream, params: stepParams,
+                                line: line)
+        }
+
+        private mutating func checkAction(_ kind: MicroAppStep.Kind, value: YAMLNode, keys: [String: YAMLEntry],
+                                          line: Int, ctx: inout TemplateContext, usage: inout Usage) -> MicroAppStep.Action? {
+            let (what, params, scope, locals) = (ctx.what, ctx.params, ctx.scope, ctx.locals)
             // Step outputs a program step can read as TING_STEP_ID.
             var stepVariables: [String: String] = [:]
             // A running step is reported by `checkRunningStepVariables`, not as unknown.
             for done in scope.done.union(scope.running) { stepVariables[MicroAppStep.environmentName(forStep: done)] = done }
 
-            let value = kindEntry.value
             let k = "\(what).\(kind.rawValue)"
             var action: MicroAppStep.Action?
             switch kind {
             case .command:
                 action = checkCommand(value, params: params, usage: &usage, what: k, steps: stepVariables, locals: locals).map { .command($0) }
                 if case .scalar(let s) = value { checkRunningStepVariables(s, what: k, scope: scope) }
-            case .python:
+            case .python, .swift:
                 if case .scalar(let s) = value, !s.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     scanVariables(s, what: k, params: params, steps: stepVariables, locals: locals, needsDollar: false, usage: &usage)
                     checkRunningStepVariables(s, what: k, scope: scope)
-                    action = .python(s.value)
+                    action = kind == .swift ? .swift(s.value) : .python(s.value)
                 } else {
-                    fail(value.line, "`\(k)` must be one non-empty string; use `python: |` for several lines")
+                    fail(value.line, "`\(k)` must be one non-empty string; use `\(kind.rawValue): |` for several lines")
                 }
             case .text:
                 action = template(value, k, oneLine: false, nonEmpty: false, ctx: &ctx, usage: &usage).map { .text($0) }
@@ -1051,13 +1070,7 @@ public enum MicroAppChecker {
             case .chatta:
                 action = checkChatta(value, keys: keys, what: what, ctx: &ctx, usage: &usage).map { .chatta($0) }
             case .call:
-                if let name = string(value, k), let library = library(name, line: value.line) {
-                    let argumentLines = keys["params"].map { fieldLines($0.value) } ?? []
-                    checkArguments(stepParams, lines: argumentLines, library: library, what: what, line: line)
-                    // The library reads its own context; the same source in this file's list counts as used.
-                    usage.context.formUnion(library.context)
-                    action = .call(library)
-                }
+                return nil // Resolved before entering the non-recursive parser.
             case .keys:
                 action = checkKeys(value, what: k).map { .keys($0) }
             case .paste:
@@ -1081,9 +1094,7 @@ public enum MicroAppChecker {
                                         multiline: multiline, required: required))
                 }
             }
-            guard issues.count == before, let action else { return nil }
-            return MicroAppStep(id: id, action: action, stdin: stdin, env: env, timeLimit: stepTime, stream: stream, params: stepParams,
-                                line: line)
+            return action
         }
 
         /// The key presses of a `keys` step: one `cmd+s`, or a one-line list such as `[cmd+a, delete]`.

@@ -163,6 +163,134 @@ final class MicroAppStepsRunnerTests: XCTestCase {
         XCTAssertEqual(recorder.progress.first?.1.label, "Step 1 of 2 · command")
     }
 
+    func testSwiftProcessNames() async throws {
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let source = "print(CommandLine.arguments[0])"
+        let one = try await SwiftProgram.compile(source, timeout: 60, appID: "notes-count", cache: cache)
+        let two = try await SwiftProgram.compile(source, timeout: 60, appID: "daily-report", cache: cache)
+        XCTAssertEqual(one.lastPathComponent, "ting-swift-notes-count")
+        XCTAssertEqual(two.lastPathComponent, "ting-swift-daily-report")
+        XCTAssertEqual(one.deletingLastPathComponent(), two.deletingLastPathComponent())
+        XCTAssertEqual(try Data(contentsOf: one), try Data(contentsOf: two))
+        let app = try MicroAppChecker.check("""
+        format: ting.microapp/2
+        id: my-report
+        description: Test process name
+        input: none
+        steps:
+          - swift: |
+              import Foundation
+              print(URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent)
+        """, fileName: "unrelated.yaml").get()
+        let result = try await runner().run(app)
+        XCTAssertEqual(stdout(result), "ting-swift-my-report")
+    }
+
+    func testSwiftStep() async throws {
+        let app = try MicroAppChecker.check("""
+        format: ting.microapp/2
+        description: Swift test
+        input: clipboard
+        steps:
+          - swift: |
+              import Foundation
+              let prefix = ProcessInfo.processInfo.environment["PREFIX"] ?? ""
+              print(prefix + (readLine() ?? ""))
+            env:
+              PREFIX: hello-
+        output:
+          to: [panel]
+        """, fileName: "hello.yaml").get()
+        var runtime = try runner()
+        runtime.timeLimit = 60
+        let first = await runtime.run(app, stdin: "first")
+        XCTAssertEqual(stdout(first), "hello-first")
+        let second = await runtime.run(app, stdin: "second")
+        XCTAssertEqual(stdout(second), "hello-second")
+    }
+
+    func testSwiftCacheAndDiagnostics() async throws {
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let code = "print(42)"
+        let file = try await SwiftProgram.compile(code, timeout: 60, cache: cache)
+        let initial = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let again = try await SwiftProgram.compile(code, timeout: 5, cache: cache, toolsInstalled: { false })
+        XCTAssertEqual(file, again)
+        XCTAssertEqual(try again.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, initial)
+        let changed = try await SwiftProgram.compile("print(43)", timeout: 60, cache: cache)
+        XCTAssertNotEqual(file, changed)
+        try Data("damaged".utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: file.path)
+        let repaired = try await SwiftProgram.compile(code, timeout: 60, cache: cache)
+        XCTAssertGreaterThan(try Data(contentsOf: repaired).count, 7)
+        do {
+            _ = try await SwiftProgram.compile("let x =", timeout: 60, cache: cache)
+            XCTFail("Accepted invalid Swift")
+        } catch SwiftProgram.Failure.compiler(let details) {
+            XCTAssertTrue(details.contains("main.swift:1"))
+        }
+        do {
+            _ = try await SwiftProgram.compile(code, timeout: 0, cache: cache)
+            XCTFail("Ignored timeout")
+        } catch SwiftProgram.Failure.timeout {}
+    }
+
+    func testSwiftCacheChecksMetadataAndRestoresNamedCopy() async throws {
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: cache) }
+        let code = "print(42)"
+        let named = try await SwiftProgram.compile(code, timeout: 60, appID: "sample", cache: cache)
+        let original = try Data(contentsOf: named)
+        try Data("damaged".utf8).write(to: named, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: named.path)
+        let repaired = try await SwiftProgram.compile(code, timeout: 5, appID: "sample", cache: cache)
+        XCTAssertEqual(try Data(contentsOf: repaired), original)
+
+        let digest = named.deletingLastPathComponent().appendingPathComponent("sha256")
+        try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: digest.path)
+        do {
+            _ = try await SwiftProgram.compile(code, timeout: 5, appID: "sample", cache: cache)
+            XCTFail("Accepted non-private checksum metadata")
+        } catch SwiftProgram.Failure.invalidCache {}
+        try fm.removeItem(at: digest)
+        try fm.createDirectory(at: digest, withIntermediateDirectories: false)
+        do {
+            _ = try await SwiftProgram.compile(code, timeout: 5, appID: "sample", cache: cache)
+            XCTFail("Accepted a directory as checksum metadata")
+        } catch SwiftProgram.Failure.invalidCache {}
+    }
+
+    func testSwiftConcurrentCacheAndSymlinks() async throws {
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let code = "print(1234)"
+        // Await every writer before cleanup, preserving the original error
+        // instead of letting sibling cancellation mask a failed compile.
+        let results = await withTaskGroup(of: Result<URL, Error>.self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    do { return .success(try await SwiftProgram.compile(code, timeout: 60, cache: cache)) }
+                    catch { return .failure(error) }
+                }
+            }
+            var results: [Result<URL, Error>] = []
+            for await result in group { results.append(result) }
+            return results
+        }
+        let urls = try results.map { try $0.get() }
+        let one = try XCTUnwrap(urls.first)
+        XCTAssertEqual(Set(urls), [one])
+        try FileManager.default.removeItem(at: one)
+        try FileManager.default.createSymbolicLink(atPath: one.path, withDestinationPath: "/usr/bin/true")
+        do {
+            _ = try await SwiftProgram.compile(code, timeout: 5, cache: cache)
+            XCTFail("Accepted a symlink as a Swift program")
+        } catch SafeFileError.symlink {}
+    }
+
     func testPythonStep() async throws {
         guard await MicroAppRunner.hasCommandLineTools() else { throw XCTSkip("python3 needs the Command Line Tools") }
         let app = try app("""
@@ -173,6 +301,14 @@ final class MicroAppStepsRunnerTests: XCTestCase {
         """, params: "  - name: mode\n    type: text\n    required: true\n")
         let result = try await runner().run(app, values: ["mode": "!"], stdin: "привет мир")
         XCTAssertEqual(stdout(result), "Привет Мир!")
+    }
+
+    func testSwiftNeedsToolsOnlyOnCacheMiss() async throws {
+        var r = try runner()
+        r.commandLineToolsInstalled = { false }
+        let result = await r.run(try app("  - swift: print(1) // \(UUID().uuidString)\n"))
+        guard case .toolNotFound(let message) = result else { return XCTFail("\(result)") }
+        XCTAssertTrue(message.contains("xcode-select --install"))
     }
 
     func testPythonNeedsTheCommandLineTools() async throws {

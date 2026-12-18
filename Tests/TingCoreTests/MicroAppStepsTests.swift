@@ -175,7 +175,7 @@ private func template(_ text: String) throws -> MicroAppTemplate {
 
     @Test(arguments: [
         // (steps, line, message fragment); the steps start on line 5.
-        ("  - run: x\n", 5, "a step needs one of: command, python, url, ai, chatta, text, json, open, notify"),
+        ("  - run: x\n", 5, "a step needs one of: command, python, swift, url, ai, chatta, text, json, open, notify"),
         ("  - command: x\n    python: y\n", 6, "a step has one kind"),
         ("  - command: x\n    method: GET\n", 6, "unknown key `method` in steps[0] (command)"),
         ("  - text: ${params.nope}\n", 5, "`${params.nope}` is not a declared param"),
@@ -183,7 +183,7 @@ private func template(_ text: String) throws -> MicroAppTemplate {
         ("  - text: a\n    id: Bad\n", 6, "step id `Bad` may only use"),
         ("  - text: a\n    id: x\n  - text: b\n    id: x\n", 8, "step id `x` is already used on line 6"),
         ("  - command: cat\n    stream: true\n", 6, "the first step has no step before it"),
-        ("  - text: a\n  - url: https://x.org\n    stream: true\n", 7, "only a command or python step can have `stream: true`"),
+        ("  - text: a\n  - url: https://x.org\n    stream: true\n", 7, "only a command, python or swift step can have `stream: true`"),
         ("  - command: echo a\n    id: a\n  - command: echo \"$TING_STEP_A\"\n    stream: true\n", 7, "still runs when this `stream: true` step starts"),
         ("  - text: a\n  - command: cat\n    stream: true\n    stdin: x\n", 7, "it cannot have `stdin`"),
         ("  - command: echo ${params.x}\n", 5, "is not replaced in shell code"),

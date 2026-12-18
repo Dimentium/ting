@@ -3,7 +3,7 @@ import Foundation
 /// One step of a micro-app script. The output of a step is the input (stdin) of the next one.
 public struct MicroAppStep: Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable, CaseIterable {
-        case command, python, url, ai, chatta, text, json, open, notify, lowkey, preview, call, keys, paste, choose, ask
+        case command, python, swift, url, ai, chatta, text, json, open, notify, lowkey, preview, call, keys, paste, choose, ask
     }
 
     /// A `key: template` line of `env`, `query`, `headers` or `form`, in file order.
@@ -153,6 +153,7 @@ public struct MicroAppStep: Equatable, Sendable {
         case command(String)
         /// Python code for `python3 -I -c`, as written.
         case python(String)
+        case swift(String)
         case url(URLRequestStep)
         case ai(AIStep)
         case chatta(ChattaStep)
@@ -178,7 +179,7 @@ public struct MicroAppStep: Equatable, Sendable {
     public var action: Action
     /// Replaces the input of the step.
     public var stdin: MicroAppTemplate?
-    /// Extra environment variables of a command or python step.
+    /// Extra environment variables of a program step.
     public var env: [Field]
     /// The step's own time limit in seconds; `nil` uses what is left of the micro-app's limit.
     public var timeLimit: TimeInterval?
@@ -206,6 +207,7 @@ public struct MicroAppStep: Equatable, Sendable {
         switch action {
         case .command: .command
         case .python: .python
+        case .swift: .swift
         case .url: .url
         case .ai: .ai
         case .chatta: .chatta
@@ -235,8 +237,8 @@ public struct MicroAppStep: Equatable, Sendable {
         }
     }
 
-    /// Command and python steps run a program; only they can stream their input.
-    public var runsProgram: Bool { kind == .command || kind == .python }
+    /// Command, Python and Swift steps run a program; only they can stream their input.
+    public var runsProgram: Bool { kind == .command || kind == .python || kind == .swift }
 
     /// The environment variable of a step output: `TING_STEP_` + upper-case id.
     public static func environmentName(forStep id: String) -> String { "TING_STEP_" + id.uppercased() }
@@ -247,7 +249,7 @@ public struct MicroAppStep: Equatable, Sendable {
         if let stdin { result.append(stdin) }
         result += env.map(\.value) + params.map(\.value)
         switch action {
-        case .command, .python, .json, .call, .keys:
+        case .command, .python, .swift, .json, .call, .keys:
             break
         case .url(let u):
             result.append(u.url)
@@ -367,6 +369,11 @@ public struct MicroAppJSONPath: Equatable, Sendable, CustomStringConvertible {
             let detail = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String ?? error.localizedDescription
             throw PickError.notJSON(detail)
         }
+        return try pick(in: root)
+    }
+
+    /// Reuse a decoded document when resolving several paths in one result.
+    package func pick(in root: Any) throws -> String {
         var value: Any = root
         for (i, segment) in segments.enumerated() {
             let path = segments[...i].joined(separator: ".")

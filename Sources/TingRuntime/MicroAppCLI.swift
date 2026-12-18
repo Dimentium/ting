@@ -27,7 +27,7 @@ package enum MicroAppCLI {
     keys and paste steps never send anything: each prints a note on stderr and passes its input on.
     ask, choose and preview require Ting's interactive panel; run rejects them before running any steps.
     --allow-effects permits open, notify and lowkey steps (disabled by default).
-    Shell/Python and HTTP/AI steps run with your full rights and may change files or cost money.
+    Shell/Python/Swift and HTTP/AI steps run with your full rights and may change files or cost money.
     Environment variables come from this terminal, not a second login shell.
     No config, approvals or remembered values are read or written.
 

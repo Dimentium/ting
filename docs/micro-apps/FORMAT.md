@@ -4,7 +4,7 @@ A micro-app is a small tool that Ting runs from a key. It can ask for
 parameters, read the clipboard and the **context** of the start (the active app,
 the Finder selection, the browser tab, the selected text), show or copy its
 result, paste it into the app or press keys there. Its work is one shell command
-or a list of **steps**: shell or Python code, HTTP requests, AI calls, text
+or a list of **steps**: shell, Python or Swift code, HTTP requests, AI calls, text
 templates, JSON fields, opening a URL, notifications, key presses and pasted
 text. The output of each step is the input of the next one, like a shell pipe.
 Steps that several micro-apps share live once in a **library**.
@@ -275,7 +275,7 @@ context: [app, finder]
 ## Steps
 
 `steps` is a list. The **kind key** of a step says what it does and holds its main
-value: `command`, `python`, `url`, `ai`, `chatta`, `text`, `json`, `open`, `notify`, `keys`,
+value: `command`, `python`, `swift`, `url`, `ai`, `chatta`, `text`, `json`, `open`, `notify`, `keys`,
 `paste`, `call`, `ask` or `choose`. Exactly one kind key per step. Every step can also have:
 
 | Key | Value |
@@ -284,7 +284,7 @@ value: `command`, `python`, `url`, `ai`, `chatta`, `text`, `json`, `open`, `noti
 | `stdin` | Text with variables that replaces the step's input, such as `${steps.page}`. |
 | `timeout` | Whole seconds, 1 to the file's `timeout`. |
 | `params` | A map of `name: value` lines (values with variables): params of this step only, read as `${params.NAME}` and `$TING_NAME` over a file param with the same name. For `call`, the library's params. |
-| `stream` | `true`: a `command` or `python` step starts with the step before it and reads its output while it comes. Not for the first step, not with `stdin`. |
+| `stream` | `true`: a `command`, `python` or `swift` step starts with the step before it and reads its output while it comes. Not for the first step, not with `stdin`. |
 
 ### `ask` and `choose`
 
@@ -389,6 +389,45 @@ with an `id` as `$TING_STEP_ID`, the login-shell variables, and the variables of
 `env` (a map of `NAME: value`, values with variables; names cannot start with
 `TING_`). Quote variables in shell code: `"$TING_DOMAIN"`. `${params.…}`,
 `${steps.…}`, `${input}` and `${keychain.…}` are errors in shell code.
+
+### `swift` (experimental)
+
+Write one Swift source file as a literal block. Use top-level statements and
+system SDK modules. No package resolution, compiler options or shell wrapper
+are needed. The program receives the same stdin and environment as a command
+step. Read parameters from `ProcessInfo.processInfo.environment`. Never insert
+untrusted input into Swift source.
+
+```yaml
+format: ting.microapp/2
+description: Count characters on the clipboard
+input: clipboard
+steps:
+  - swift: |
+      import Foundation
+      let bytes = FileHandle.standardInput.readDataToEndOfFile()
+      print(String(decoding: bytes, as: UTF8.self).count)
+output:
+  to: [panel]
+```
+
+In Settings → Micro-apps, **Type** shows the step kind or **Pipeline** for
+multiple steps. Hover over the type to see the ordered steps. Swift processes
+use `ting-swift-<id>` with the calling micro-app's kebab-case ID, including
+when a library supplies the Swift step. Identical Swift source shares the
+compiler cache across IDs.
+
+The first run needs Xcode or Command Line Tools (`xcode-select --install`).
+Ting runs `/usr/bin/swiftc -O` and caches the executable under
+`~/Library/Caches/io.bobuk.ting/swift-v1/` by source, architecture and macOS
+version. Compile time counts toward the timeout. A source change causes a
+new build and the normal review of changed micro-apps. After a toolchain-only
+update, quit Ting and clear this cache to force a rebuild. Deleting the cache
+leaves micro-apps and approvals intact. Old source revisions can remain until
+the cache is cleared. The checksum detects accidental corruption. A process
+with the same account privileges can replace both the binary and its checksum.
+Programs run as the user, with the same trust requirements as command steps.
+The offline checker validates YAML without compiling Swift.
 
 ### `url`
 
@@ -497,7 +536,7 @@ Both pass their input on.
 
 ### Variables
 
-Every value of a step except shell and Python code can hold variables:
+Every value of a step except shell, Python and Swift code can hold variables:
 
 | Variable | Value |
 |---|---|
@@ -548,7 +587,7 @@ output:
 ```
 
 For a shell command, use `env:` and quote the variable. Never interpolate
-history into shell or Python code:
+history into shell, Python or Swift code:
 
 ```yaml
 format: ting.microapp/2
