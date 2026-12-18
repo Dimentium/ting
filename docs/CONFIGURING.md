@@ -351,6 +351,9 @@ For example, these two items toggle one widget tree and all widgets respectively
 ]
 ```
 
+For a simple shortcut, use the binding above. To control the same session
+visibility from a micro-app launched in Ting, see the `widga` step in
+`FORMAT.md`. Check the target against widget IDs in the active layout.
 Hiding a widget keeps its sources running. Toggling all widgets preserves
 individual choices. Visibility resets when Ting quits. Disabled widgets stay off.
 For periodic background checks, see **Background checks and a dashboard on

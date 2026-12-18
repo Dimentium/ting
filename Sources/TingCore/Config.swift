@@ -342,6 +342,11 @@ public struct MicroAppsSettings: Equatable, Sendable, Codable {
 /// The subsystem defaults to off.
 public struct WidgaSettings: Equatable, Sendable, Codable {
     public static let allWidgets = "widga"
+
+    static func isTarget(_ id: String) -> Bool {
+        id == allWidgets || (MicroAppChecker.isKebabCase(id) && !reservedNames.contains(id))
+    }
+
     public static let pointWords: Set<String> = ["left", "right", "top", "bottom", "center"]
     public static let reservedNames = pointWords.union([allWidgets, "widget", "block", "screen", "visibleFrame", "hidden"])
 
@@ -1171,7 +1176,7 @@ public enum ConfigValidator {
             case .open, .window:
                 break
             case .widget(let id):
-                if id != WidgaSettings.allWidgets && (!MicroAppChecker.isKebabCase(id) || WidgaSettings.reservedNames.contains(id)) {
+                if !WidgaSettings.isTarget(id) {
                     issues.append(ConfigIssue(kind: .invalidWidget, sequence: sequence,
                                               message: "\(name) needs a widget ID or widga."))
                 }

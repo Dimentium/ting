@@ -67,6 +67,18 @@ final class MicroAppStepsRunnerTests: XCTestCase {
 
     // MARK: Programs and data flow
 
+    func testWidgaResultFeedsPipeline() async throws {
+        let flow = try app("  - widga:\n      widget: dashboard\n      action: show\n  - json: visible\n")
+        var runtime = try runner()
+        runtime.widga = { id, action in
+            XCTAssertEqual(id, "dashboard")
+            XCTAssertEqual(action, .show)
+            return (false, true)
+        }
+        let result = await runtime.run(flow)
+        XCTAssertEqual(stdout(result), "true")
+    }
+
     func testOutputFlowsFromStepToStepAndNamedOutputsStay() async throws {
         let app = try app("""
           - command: tr a-z A-Z

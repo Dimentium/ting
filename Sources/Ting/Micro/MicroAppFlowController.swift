@@ -159,6 +159,10 @@ final class MicroAppFlowController: NSObject {
     var onApprovalSaved: ((MicroAppApprovals) -> Void)?
     /// Read only after approval, once per run, never into persisted parameter values.
     var clipboardSnapshot: (() -> [String?]?)?
+    var widga: MicroAppRunner.WidgaHandler? {
+        get { runner.widga }
+        set { runner.widga = newValue }
+    }
     private var runner: MicroAppRunner
     /// The clipboard: stdin of `input: clipboard` and the `clipboard` target.
     let pasteboard: NSPasteboard

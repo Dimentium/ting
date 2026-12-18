@@ -74,6 +74,23 @@ private func template(_ text: String) throws -> MicroAppTemplate {
 }
 
 @Suite struct MicroAppStepsCheckerTests {
+    @Test func widgaTargetsAndActions() throws {
+        func script(_ id: String, _ action: String) -> String {
+            file(steps: "  - widga:\n      widget: \(id)\n      action: \(action)\n")
+        }
+        for action in MicroAppStep.WidgaAction.allCases {
+            let app = try check(script("work-bar", action.rawValue)).get()
+            #expect(app.steps.first?.action == .widga(widget: "work-bar", action: action))
+        }
+        #expect(issues(script("widga", "toggle")).isEmpty)
+        for id in ["top", "*", "widget", "Bad_ID"] {
+            #expect(!issues(script(id, "show")).isEmpty)
+        }
+        #expect(!issues(script("main", "enable")).isEmpty)
+        #expect(!issues(file(steps: "  - widga:\n      widget: main\n")).isEmpty)
+        #expect(!issues(file(steps: "  - widga: main\n")).isEmpty)
+    }
+
     @Test func allStepKinds() throws {
         let text = file(params: "  - name: mode\n    type: text\n    required: true\n", steps: """
           - command: tr a-z A-Z

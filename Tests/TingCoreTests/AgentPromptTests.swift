@@ -42,6 +42,8 @@ import Testing
             "guide `\(AgentPrompt.guide(forFormat: document))`",
             "use \(AgentPrompt.guideLink(forFormatLink: link)) instead",
             "format document `\(document)`",
+            "widga step (show, hide, toggle, status)",
+            "hidden: true",
             "one file named `<id>.yaml`",
             "temporary folder",
             "`env -u TING_CONFIG '\(micro)' check --libs '\(folder)/libs' <file>`",

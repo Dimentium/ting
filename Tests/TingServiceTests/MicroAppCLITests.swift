@@ -27,6 +27,14 @@ final class MicroAppCLITests: XCTestCase {
 
     private let header = "format: ting.microapp/2\ndescription: Test CLI.\ninput: clipboard\n"
 
+    func testWidgaRequiresTingBeforeAnyStepRuns() throws {
+        let url = try file(header + "steps:\n  - text: first\n  - widga:\n      widget: widga\n      action: toggle\n")
+        let app = try MicroAppCLI.load(url.path)
+        XCTAssertThrowsError(try MicroAppCLI.validate(.init(file: url.path, allowEffects: true), app: app)) {
+            XCTAssertTrue(String(describing: $0).contains("widga steps require"))
+        }
+    }
+
     func testValidation() throws {
         let url = try file(header + "params:\n  - name: mode\n    type: choice\n    required: true\n    choices: [a, b]\nsteps:\n  - text: ${params.mode}\n  - open: https://example.com\n")
         let app = try MicroAppCLI.load(url.path)

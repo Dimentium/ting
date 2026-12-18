@@ -25,6 +25,7 @@ package enum MicroAppCLI {
     Context: run never reads the active app, Finder, the browser or the selection. --context gives
     a value, such as --context app.name=Safari; every other value of the file's context is empty.
     keys and paste steps never send anything: each prints a note on stderr and passes its input on.
+    widga steps require the Ting app and cannot run from the console.
     ask, choose and preview require Ting's interactive panel; run rejects them before running any steps.
     --allow-effects permits open, notify and lowkey steps (disabled by default).
     Shell/Python/Swift and HTTP/AI steps run with your full rights and may change files or cost money.
@@ -135,6 +136,9 @@ package enum MicroAppCLI {
         }
         if app.allSteps.contains(where: { [.ask, .choose, .preview].contains($0.kind) }) {
             throw UsageError("ask, choose and preview steps require Ting's interactive panel; no steps were run")
+        }
+        if app.allSteps.contains(where: { $0.kind == .widga }) {
+            throw UsageError("widga steps require the Ting app; no steps were run")
         }
         if !options.allowEffects {
             if let step = app.allSteps.first(where: { [.open, .notify, .lowkey].contains($0.kind) }) {

@@ -60,6 +60,7 @@ public enum AgentPrompt {
             "",
             read,
             "2. For Widga or a micro-app used by a block, read \(widgetGuide). Use one ting.widga.block/1 file per block and layout.yaml (ting.widga.layer/1) for placement.",
+            "For a visibility shortcut prefer a Selecta binding. In a micro-app launched in Ting use the widga step (show, hide, toggle, status) with a widget ID from layout.yaml or widga for all. Never put control steps in a background source. Use hidden: true for source-only micro-apps to omit them from Launcha.",
             "3. Before implementing a data source, briefly explain the approach, dependencies, update mechanism, persistent processes and permissions. Proceed unless a real trade-off needs my decision. Prefer built-ins, reuse and reliable events over frequent polling.",
             "4. Write each micro-app as one file named `<id>.yaml` with a kebab-case id in a temporary folder. Check with `\(micro) check --libs \(libs) <file>` until it reports no problem (exit 0). Install in the micro-apps folder `\(microAppsFolder)`, e.g. `mkdir -p \(folder) && mv <file> \(folder)/`.",
             "5. Change config.json only for the bindings and settings I ask for. If changed, run `\(micro) check-config`.",

@@ -1,6 +1,6 @@
 # Micro-app format (`ting.microapp/2`)
 
-A micro-app is a small tool that Ting runs from a key. It can ask for
+A micro-app is a small tool that Ting can launch interactively or use as a Widga source. It can ask for
 parameters, read the clipboard and the **context** of the start (the active app,
 the Finder selection, the browser tab, the selected text), show or copy its
 result, paste it into the app or press keys there. Its work is one shell command
@@ -16,22 +16,26 @@ settings), read `CONFIGURING.md` next to it.
 
 ## Workflow
 
+Use the active profile and executable paths in Ting's prompt. Paths below
+show the defaults. For widgets, read the adjacent `WIDGETS.md`. A dedicated
+background source normally sets `hidden: true` to stay out of Launcha.
+A micro-app that controls visibility should remain discoverable.
+
 1. Read this document, including the [examples](#examples).
 2. Look in `~/.config/ting/micro/libs/` for a library that already does the work.
    Reuse it with `call` or `inherit` instead of copying its steps; put steps that
    two micro-apps would share into a new library.
 3. Write `<id>.yaml` (kebab-case id, such as `sort-lines`) in a new temporary
    folder, not in the micro-apps folder: Ting loads that folder at once.
-4. Check and try it with the console tool (see [Checking and running](#checking-and-running)):
+4. Check the file with the console tool (see [Checking and running](#checking-and-running)):
 
    ```sh
    MICRO=/Applications/Ting.app/Contents/MacOS/ting-micro
    "$MICRO" check --libs ~/.config/ting/micro/libs "$dir/sort-lines.yaml"
-   printf 'b\na\n' | "$MICRO" run "$dir/sort-lines.yaml"
    ```
 
-   Fix every problem until `check` prints `<file>: ok`. Ask the person before you
-   run steps that reach the network, cost money or change files.
+   Fix every problem until `check` prints `<file>: ok`. For agent configuration
+   tasks, use static checks only. The `run` command executes code.
 5. Move the file into `~/.config/ting/micro/` (a library into
    `~/.config/ting/micro/libs/`). Do not replace an existing file unless the
    person asked for that change. Then read `~/.config/ting/micro-errors.log`: a
@@ -39,8 +43,9 @@ settings), read `CONFIGURING.md` next to it.
 6. **Never put an API key or another secret into a file.** Read it from the
    environment (`${OPENAI_API_KEY}`) or the keychain (`${keychain.openai}`).
 7. Never write the approvals and values in `~/Library/Application Support/Ting/`.
-   The person approves the file at its first start. Tell them the id, the file
-   and any environment variable or keychain item it needs.
+   The person can approve the file on interactive launch or in Settings →
+   Micro-apps → Review. Widga waits for approval and can then run the source
+   even while hidden. Report the id, the file and any dependencies.
 
 With `TING_CONFIG=/tmp/x.json` set, the folder is `/tmp/x.json.micro/` and the
 log `/tmp/x.json.micro-errors.log`.
@@ -276,7 +281,7 @@ context: [app, finder]
 
 `steps` is a list. The **kind key** of a step says what it does and holds its main
 value: `command`, `python`, `swift`, `url`, `ai`, `chatta`, `text`, `json`, `open`, `notify`, `keys`,
-`paste`, `call`, `ask` or `choose`. Exactly one kind key per step. Every step can also have:
+`paste`, `call`, `lowkey`, `preview`, `widga`, `ask` or `choose`. Exactly one kind key per step. Every step can also have:
 
 | Key | Value |
 |---|---|
@@ -501,6 +506,37 @@ Runs a headless one-shot prompt through a local ACP agent (no API key needed; us
 | `cwd` | Working directory for `access: read` or `access: write`, with variables (defaults to the run's working folder). Not allowed with `access: text`. |
 
 The answer streams into the panel while it arrives. In `ting-micro run`, `access: write` requires `--allow-effects`.
+
+### `widga`
+
+Control Selecta visibility for this Ting session. For example, save this
+as `toggle-dashboard.yaml` if your layout has a widget named `dashboard`.
+
+```yaml
+format: ting.microapp/2
+id: toggle-dashboard
+description: Toggle the dashboard and report its visibility
+input: none
+steps:
+  - widga:
+      widget: dashboard
+      action: toggle
+  - json: visible
+```
+
+Use a literal widget ID from `layout.yaml`, or `widga` for the global switch.
+Both fields are required. Choose `show`, `hide`, `toggle` or `status`.
+The step replaces its input with JSON such as
+`{"widget":"dashboard","hidden":false,"visible":true}`.
+`hidden` records this target's own switch. `visible` also accounts for
+ancestors and the global switch. For `widget: widga`, it reports only the
+global switch. The result describes Selecta visibility regardless of data,
+style or screen geometry. Use `status` to read it without changing anything.
+
+The step fails when Widga is off, the layout is unavailable, or the widget
+is unknown or disabled. It cannot change settings or stop subscriptions.
+Only micro-apps launched in Ting can use this step. Widga sources and
+`ting-micro run` reject it, including inside libraries.
 
 ### `text`, `json`, `open`, `notify`
 

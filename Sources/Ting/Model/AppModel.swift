@@ -446,6 +446,11 @@ final class AppModel {
         launchaModel.onOpenChatta = { [weak self] in self?.openChatta() }
         launchaModel.onOpenEmojja = { [weak self] in self?.openEmojja() }
         launchaModel.onFirePoppa = { [weak self] in self?.firePoppa() }
+        microFlow.widga = { [weak self] id, action in
+            try Task.checkCancellation()
+            guard let self else { throw CancellationError() }
+            return try self.widgetVisibility(id, action)
+        }
         microFlow.clipboardSnapshot = { [weak self] in self?.clipbawd.microAppSnapshot() }
         microFlow.onApprovalSaved = { [weak self] grants in
             guard let self else { return }
@@ -640,14 +645,31 @@ final class AppModel {
     private(set) var hiddenWidgetIDs = Set<String>()
 
     func toggleWidget(_ id: String) {
-        guard config.widga.enabled else { toast.show("Enable Widga in Settings first."); return }
-        guard let widgets = widgaCatalog?.layout?.widgets else { toast.show("No Widga layout loaded."); return }
-        if id != WidgaSettings.allWidgets {
-            guard widgets.contains(where: { $0.id == id }) else { toast.show("Unknown widget \(id)."); return }
-            let active = WidgetLayout.Selection(widgets, disabled: Set(config.widga.disabled))
-            guard active.widgets.contains(id) else { toast.show("Widget \(id) is disabled."); return }
+        do { _ = try widgetVisibility(id, .toggle) }
+        catch { toast.show(String(describing: error), kind: .error) }
+    }
+
+    /// "visible" accounts for parent and global switches, independently of rendering.
+    func widgetVisibility(_ id: String, _ action: MicroAppStep.WidgaAction) throws -> (hidden: Bool, visible: Bool) {
+        guard config.widga.enabled else { throw WidgetError("Enable Widga in Settings first.") }
+        guard let widgets = widgaCatalog?.layout?.widgets else { throw WidgetError("No Widga layout loaded.") }
+        let all = id == WidgaSettings.allWidgets
+        let disabled = Set(config.widga.disabled)
+        if !all {
+            guard widgets.contains(where: { $0.id == id }) else { throw WidgetError("Unknown widget \(id).") }
+            guard WidgetLayout.Selection(widgets, disabled: disabled).widgets.contains(id) else {
+                throw WidgetError("Widget \(id) is disabled.")
+            }
         }
-        if !hiddenWidgetIDs.insert(id).inserted { hiddenWidgetIDs.remove(id) }
+        let wasHidden = hiddenWidgetIDs.contains(id)
+        switch action {
+        case .show where wasHidden, .toggle where wasHidden: hiddenWidgetIDs.remove(id)
+        case .hide where !wasHidden, .toggle: hiddenWidgetIDs.insert(id)
+        default: break
+        }
+        let hidden = hiddenWidgetIDs.contains(id)
+        let visible = all ? !hidden : WidgetLayout.Selection(widgets, disabled: disabled, hidden: hiddenWidgetIDs).visible.contains(id)
+        return (hidden, visible)
     }
 
     func setWidgetEnabled(_ enabled: Bool, id: String) {

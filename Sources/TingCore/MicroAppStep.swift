@@ -3,7 +3,7 @@ import Foundation
 /// One step of a micro-app script. The output of a step is the input (stdin) of the next one.
 public struct MicroAppStep: Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable, CaseIterable {
-        case command, python, swift, url, ai, chatta, text, json, open, notify, lowkey, preview, call, keys, paste, choose, ask
+        case command, python, swift, url, ai, chatta, text, json, open, notify, lowkey, widga, preview, call, keys, paste, choose, ask
     }
 
     /// A `key: template` line of `env`, `query`, `headers` or `form`, in file order.
@@ -148,6 +148,10 @@ public struct MicroAppStep: Equatable, Sendable {
         }
     }
 
+    public enum WidgaAction: String, CaseIterable, Sendable {
+        case show, hide, toggle, status
+    }
+
     public enum Action: Equatable, Sendable {
         /// Shell code for `/bin/sh -c`, as written.
         case command(String)
@@ -164,6 +168,7 @@ public struct MicroAppStep: Equatable, Sendable {
         case json(MicroAppJSONPath)
         case open(target: MicroAppTemplate, app: MicroAppTemplate?)
         case notify(message: MicroAppTemplate, title: MicroAppTemplate?)
+        case widga(widget: String, action: WidgaAction)
         case lowkey(alias: MicroAppTemplate, action: String, arguments: [MicroAppTemplate], json: Bool)
         case preview(MicroApp.OutputStyle)
         /// Runs the steps of a library; the step's `params` are the library's params.
@@ -217,6 +222,7 @@ public struct MicroAppStep: Equatable, Sendable {
         case .json: .json
         case .open: .open
         case .notify: .notify
+        case .widga: .widga
         case .lowkey: .lowkey
         case .preview: .preview
         case .call: .call
@@ -249,7 +255,7 @@ public struct MicroAppStep: Equatable, Sendable {
         if let stdin { result.append(stdin) }
         result += env.map(\.value) + params.map(\.value)
         switch action {
-        case .command, .python, .swift, .json, .call, .keys:
+        case .command, .python, .swift, .json, .call, .keys, .widga:
             break
         case .url(let u):
             result.append(u.url)

@@ -251,6 +251,8 @@ package struct MicroAppRunner: Sendable {
     package var chatta: @Sendable (MicroAppChattaRequest, @escaping @Sendable (String) async -> Void) async throws -> String = {
         try await MicroAppChatta.run($0, onChunk: $1)
     }
+    package typealias WidgaHandler = @MainActor @Sendable (String, MicroAppStep.WidgaAction) throws -> (hidden: Bool, visible: Bool)
+    package var widga: WidgaHandler?
     /// Shows the notification of a `notify` step.
     package var notify: @Sendable (_ title: String, _ message: String) async throws -> Void = { try await MicroAppNotifier.post(title: $0, message: $1) }
     /// Opens the URL or file of an `open` step (with an app name, or `nil`).
@@ -655,6 +657,14 @@ struct MicroAppPipeline: Sendable {
         case .preview(let style):
             _ = try await interact(.preview(text: String(decoding: stepInput, as: UTF8.self), style: style))
             output.write(stepInput)
+        case .widga(let id, let action):
+            guard let control = runner.widga else {
+                throw MicroAppStepError.failed("unavailable", "widga steps require the Ting app")
+            }
+            let state = try await control(id, action)
+            output.write(try JSONSerialization.data(withJSONObject: [
+                "widget": id, "hidden": state.hidden, "visible": state.visible
+            ], options: .sortedKeys))
         case .lowkey(let alias, let action, let arguments, let json):
             var args = [try render(alias, input: stepInput), action]
             for (index, argument) in arguments.enumerated() {

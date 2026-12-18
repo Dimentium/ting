@@ -245,7 +245,7 @@ public enum MicroAppChecker {
         .url: ["method", "query", "headers", "body", "form", "proxy"],
         .ai: ["provider", "model", "key", "system", "base_url", "temperature", "max_tokens", "effort", "proxy"],
         .chatta: ["agent", "model", "effort", "system", "access", "cwd"],
-        .preview: [], .lowkey: ["action", "label", "file", "field", "value", "as"], .text: [], .json: [], .open: ["app"], .notify: ["title"], .call: [], .keys: [], .paste: [],
+        .preview: [], .widga: [], .lowkey: ["action", "label", "file", "field", "value", "as"], .text: [], .json: [], .open: ["app"], .notify: ["title"], .call: [], .keys: [], .paste: [],
         .choose: ["details"], .ask: ["default", "placeholder", "multiline", "required"],
     ]
     /// The most key presses of one `keys` step.
@@ -1038,6 +1038,21 @@ public enum MicroAppChecker {
                     fail(line, "preview needs markdown, text, code or console"); return nil
                 }
                 action = .preview(style)
+            case .widga:
+                guard let fields = entries(value, k, allowed: ["widget", "action"]) else { return nil }
+                guard let target = fields["widget"], let verb = fields["action"] else {
+                    fail(value.line, "\(k) requires widget and action")
+                    return nil
+                }
+                guard let id = string(target.value, "\(k).widget") else { return nil }
+                guard WidgaSettings.isTarget(id) else {
+                    fail(target.value.line, "\(k).widget needs a widget ID or widga")
+                    return nil
+                }
+                let actions = MicroAppStep.WidgaAction.allCases.map(\.rawValue)
+                if let raw = oneOf(verb.value, "\(k).action", actions), let verb = MicroAppStep.WidgaAction(rawValue: raw) {
+                    action = .widga(widget: id, action: verb)
+                }
             case .lowkey:
                 guard let entry = keys["action"], let verb = string(entry.value, "\(what).action"),
                       ["open", "toggle", "hide", "rewind", "click", "upload", "save-pdf", "inspect", "status", "fill", "select", "wait"].contains(verb) else {

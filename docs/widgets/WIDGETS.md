@@ -84,6 +84,13 @@ There are no wildcards. Hiding keeps sources running, preserves individual
 choices under hidden parents and never enables a disabled widget.
 Ting remembers visibility until it quits, including across resident restarts.
 
+For a micro-app launched from Ting, use the `widga` step in `FORMAT.md`.
+It takes a literal `widget` ID or `widga` and an `action` of `show`, `hide`,
+`toggle` or `status`. Showing a child leaves hidden parents hidden.
+Keep control steps out of background sources. Use `hidden: true` on
+source-only micro-apps to omit them from Launcha. This flag has no effect
+on widget visibility or scheduling.
+
 In **Drag Widgets**, hold **⌥ Option** to reveal hidden blocks. A crossed-out
 eye marks each temporary reveal. Selecta-hidden widgets show their data.
 Blocks collapsed by a hidden style show their ID because they skip binding.
