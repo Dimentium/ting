@@ -27,9 +27,10 @@ latest published version.
   Copy, Paste, Find, Execute, Menu, Select, F21–F24); it keeps nothing it reads and
   never sees what you type. Otherwise it does not observe keystrokes outside its own
   leader menu. It asks for Accessibility when you use a window command (to move
-  or resize the focused window of another app) or when an approved micro-app needs
-  it, and for Automation (Apple Events to Finder or a browser) only when an approved
-  micro-app needs it, see below. Window commands only read and set the position and
+  or resize the focused window of another app), when you request access for
+  Widga Dock badges or when an approved micro-app needs it. It asks for
+  Automation (Apple Events to Finder or a browser) only when an approved
+  micro-app needs it. Window commands only read and set the position and
   size of the focused window; they never read its contents or send key presses.
 - My Schedule asks for Calendar access (full access, the only kind that can read
   events) when you click Allow Calendar Access. It only reads: it never creates,
@@ -52,7 +53,8 @@ latest published version.
   opened. Links require an explicit action.
 - Bindings and settings are stored in `~/.config/ting/config.json`. Anyone who can
   write that file can make Ting open any app or URL when you press a binding, or
-  bind a key to a micro-app id. `config.json` holds no code.
+  bind a key to a micro-app id. They can also enable Widga and activate
+  existing widget subscriptions. `config.json` holds no code.
 - Ting opens apps by bundle identifier and URLs with the default handler chosen
   by macOS, except `lowkey://` links, which are sent explicitly to the installed
   app with bundle identifier `io.bobuk.lowkey`. For single-site open, toggle and
@@ -63,14 +65,30 @@ latest published version.
   `~/.config/lowkey/config.json` to populate Bindings and launcha. It never reads
   lowkey cookies, website data or credentials, changes its settings, or fetches
   favicons. Sites open only when you choose one or invoke its selecta binding.
-- **Ting runs shell commands, Python code, HTTP requests and AI calls**, but only
+- **Ting runs shell commands, Python and Swift code, HTTP requests and AI calls**, but only
   from micro-app files (described in `docs/micro-apps/FORMAT.md`) in the
   micro-apps folder `~/.config/ting/micro/`, and only after you approved the
   exact file content in the approval panel. The steps run as your user, with
   your full rights. Ting puts no limit on what they do: there is no sandbox, and
   they can read and change your files, send data to any server and start other
-  programs. Only the run time is limited (60 seconds, or up to 300 when the file
-  asks). Approve only files you understand.
+  programs. Finite runs have a timeout (60 seconds by default, subject to the
+  configured maximum). Approve only files you understand.
+- **Widga is off by default.** Enabling it or changing a live layout can
+  immediately start an eligible micro-app you approved earlier. Approval
+  covers the code and its libraries. Changing a widget's interval or switching
+  to a continuous stream does not prompt again. Streams can run indefinitely
+  and reconnect after exit. Hiding a widget in Selecta or through a style
+  leaves its subscriptions active. Disable the last widget using the source,
+  turn off Widga or revoke approval in **Settings → Micro-apps** to stop it.
+  A forced resident exit can leave a finite child process running.
+- Anyone who can edit `~/.config/ting/widgets/` can schedule eligible approved
+  code or display its output. Protect that directory like the micro-apps
+  folder. The built-in clock needs no permission. For Dock badges, Ting uses
+  its own Accessibility access and sends the resident only results for
+  applications configured in enabled blocks.
+- The experimental [Swift step](docs/micro-apps/FORMAT.md#swift-experimental)
+  compiles locally and caches executables. The checksum detects corruption.
+  A process running as you can change both the executable and its checksum.
 - A micro-app can read every exported variable of your login shell (such as
   `OPENAI_API_KEY`) and, by service name, generic passwords of your login
   keychain (`${keychain.SERVICE}`), and send them to a server. macOS asks you
@@ -98,7 +116,7 @@ latest published version.
 - Ting stores the SHA-256 of each approved file by micro-app id in
   `~/Library/Application Support/Ting/micro-approvals.json`; any change of the
   file asks again, before any parameter is asked. `config.json` only names a
-  micro-app id. Parameters and context values reach shell and Python code only as
+  micro-app id. Parameters and context values reach shell, Python and Swift code only as
   `TING_*` environment variables and the clipboard only as stdin, never as text
   pasted into the code. `${…}` variables are replaced only in the other keys of a step
   (URLs, headers, bodies, prompts, texts).
@@ -108,8 +126,8 @@ latest published version.
   `~/Library/Application Support/Ting/` writable only by your user account.**
 - A micro-app file may be written by a coding agent such as Claude Code, Codex
   or pi. The agent runs with your rights, so it can write the micro-apps folder
-  like any other program of yours; it is told not to change `config.json`, and
-  its file still needs your approval in the approval panel before the first run.
+  like any other program of yours. A new micro-app still needs your approval
+  before Ting runs it. Widget edits can activate previously approved code.
   Read the file before you approve it, as for a file you wrote yourself.
 - The bundled console tool `ting-micro run FILE.yaml` is a separate, explicit
   authorization to execute that file; it bypasses the GUI approval store and
@@ -123,14 +141,15 @@ latest published version.
   prints their problems. It never runs a micro-app step, opens no window,
   does not read `config.json` and writes no file: no log, no approvals and no
   values. A file that passes the check is not approved by it.
-- **Copy Agent Prompt** and `Ting --agent-prompt` only build a text from the
-  paths of this Mac (Ting.app, the micro-apps folder) and the GitHub link of the
-  running version. They put it on the clipboard or print it; they send nothing,
-  start no agent and write no file. The text tells the agent not to change
-  `config.json`; the person still approves the file and binds its key.
-- The steps get the environment of your login shell, PATH included, so whoever
-  can change your shell start-up files can change which programs a micro-app
-  runs and which values it reads.
+- **Copy Agent Prompt** and `Ting --agent-prompt` prepare instructions with
+  local paths for the app, configuration, micro-apps and widgets. Copying or
+  printing the prompt starts no agent and sends nothing. The configuration
+  prompt permits requested changes to `config.json` and tells the agent to
+  leave approvals alone. Review the changes made by any agent you run.
+- Interactive micro-apps get the environment of your login shell, PATH
+  included. Widga uses a separate environment with a fixed search path.
+  In both cases an external tool can change independently of the approved
+  micro-app. The file approval does not cover that tool.
 - The parameter values of the last started run of each micro-app are stored as
   plain text in `~/Library/Application Support/Ting/micro-values.json`, unless
   the file says `remember: false`. Esc in the parameter panel saves nothing.

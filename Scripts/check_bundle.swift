@@ -33,9 +33,7 @@ if let env = try? String(contentsOf: root.appendingPathComponent("version.env"),
     require(string("CFBundleVersion") == values["BUILD_NUMBER"], "build number differs from version.env")
 }
 
-// The console helper is a native executable, not a script. It must match the app architectures.
-let helper = appURL.appendingPathComponent("Contents/MacOS/ting-micro")
-require(FileManager.default.isExecutableFile(atPath: helper.path), "ting-micro executable is missing")
+// Each native helper must match the app architectures.
 func architectures(_ binary: URL) -> String {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/lipo")
@@ -48,9 +46,12 @@ func architectures(_ binary: URL) -> String {
     guard process.terminationStatus == 0 else { return "" }
     return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace).sorted().joined(separator: " ")
 }
-let helperArchitectures = architectures(helper)
-require(!helperArchitectures.isEmpty && helperArchitectures == architectures(appURL.appendingPathComponent("Contents/MacOS/Ting")),
-        "ting-micro architectures differ from Ting")
+let appArchitectures = architectures(appURL.appendingPathComponent("Contents/MacOS/Ting"))
+for name in ["ting-micro", "ting-widgets"] {
+    let binary = appURL.appendingPathComponent("Contents/MacOS/\(name)")
+    require(FileManager.default.isExecutableFile(atPath: binary.path), "\(name) executable is missing")
+    require(!appArchitectures.isEmpty && architectures(binary) == appArchitectures, "\(name) architectures differ from Ting")
+}
 
 // Micro-apps read the Finder selection and the browser tab with Apple Events.
 require(!(string("NSAppleEventsUsageDescription") ?? "").isEmpty, "NSAppleEventsUsageDescription is missing")
@@ -94,18 +95,14 @@ require(Bundle(url: sparkle)?.object(forInfoDictionaryKey: "CFBundleShortVersion
 for notice in ["LICENSE", "THIRD_PARTY_NOTICES.md"] {
     require(FileManager.default.fileExists(atPath: resources.appendingPathComponent(notice).path), "\(notice) is missing")
 }
-// The micro-app format document of this version, for coding agents.
-let format = resources.appendingPathComponent("FORMAT.md")
-guard let shipped = try? Data(contentsOf: format) else {
-    fputs("Bundle check failed: FORMAT.md is missing\n", stderr)
-    exit(1)
+// All guides referenced by the agent prompt must match this build.
+for path in ["docs/micro-apps/FORMAT.md", "docs/CONFIGURING.md", "docs/widgets/WIDGETS.md"] {
+    let name = (path as NSString).lastPathComponent
+    guard let source = try? Data(contentsOf: root.appendingPathComponent(path)) else {
+        fputs("Bundle check failed: \(path) is unreadable\n", stderr)
+        exit(1)
+    }
+    require(FileManager.default.contents(atPath: resources.appendingPathComponent(name).path) == source,
+            "\(name) is missing or differs from \(path)")
 }
-guard let source = try? Data(contentsOf: root.appendingPathComponent("docs/micro-apps/FORMAT.md")) else {
-    fputs("Bundle check failed: docs/micro-apps/FORMAT.md of the repository is unreadable\n", stderr)
-    exit(1)
-}
-require(shipped == source, "FORMAT.md differs from docs/micro-apps/FORMAT.md")
-require(FileManager.default.contents(atPath: resources.appendingPathComponent("CONFIGURING.md").path)
-            == FileManager.default.contents(atPath: root.appendingPathComponent("docs/CONFIGURING.md").path),
-        "CONFIGURING.md is missing or differs from docs/CONFIGURING.md")
 print("BUNDLE_CHECK_PASSED: \(string("CFBundleShortVersionString") ?? "?") (\(string("CFBundleVersion") ?? "?"))")

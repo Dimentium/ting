@@ -55,7 +55,7 @@ On first launch, choose a non-modifier key to use as your leader. If you switch 
 - **Switch Window:** search and switch open windows. Ting's menu, launcha, a **selecta** binding or an optional hotkey in **Settings › Windows** lists the open windows of every app; type part of a title or an app name and press `↩` to raise the window, including a minimized one. launcha also finds open windows by title below the apps (**Settings › Keys & Launch › launcha › Open windows**). Apps whose windows are all on another Space or in full screen show as one row that goes to the app. Requires Accessibility permission.
 - **Window management:** move or resize the focused window into halves, quarters, thirds or two thirds; maximize or center it; restore its previous frame; or move it to another display. Add a leader binding from **Settings › Bindings › + › Window**, or record direct hotkeys and choose the gap in **Settings › Windows**. Window commands require Accessibility permission. **Settings › Windows › Layouts** saves the current windows as a layout, and a binding or a hotkey restores it; see [Window layouts](docs/CONFIGURING.md#window-layouts).
 - **Quicklinks:** named links that launcha finds by name or alias: a web URL, a deep link such as `slack://open`, or a file or folder path (a host without a scheme opens as `https://`). Each can have an «Open with» app and its own global hotkey. Add and edit them in **Settings › Quicklinks**; in launcha, `⌘⇧K` on a quicklink sets its hotkey. See [Quicklinks](docs/CONFIGURING.md#quicklinks).
-- **Settings:** press `⌘,` in selecta, launcha, Clipbawd or My Schedule, or choose **Settings…** from Ting's menu. One BobukKit window (`ChromeWindow`) with a permanent sidebar for General, Keys & Launch, Bindings, Quicklinks, Windows, My Schedule, Clipbawd, Chatta, Micro-apps and Advanced. The sidebar cannot be hidden or collapsed; up/down arrows navigate its focused rows. The window has a thin amber accent line and a control strip; the strip's close button and `⌘W` close Settings, including while search is focused. There is no titlebar with traffic-light buttons and no close button inside the content. Drag the strip to move the window; resize at its edges. Search finds individual settings, including sound, retention and permissions. Ting's menu keeps quick actions on top; config/reload/agent commands are under **Tools**, and updates/About under **Ting**.
+- **Settings:** press `⌘,` in selecta, launcha, Clipbawd or My Schedule, or choose **Settings…** from Ting's menu. One BobukKit window (`ChromeWindow`) with a permanent sidebar for General, Keys & Launch, Bindings, Quicklinks, Windows, My Schedule, Clipbawd, Chatta, Micro-apps, Widga and Advanced. The sidebar cannot be hidden or collapsed; up/down arrows navigate its focused rows. The window has a thin amber accent line and a control strip; the strip's close button and `⌘W` close Settings, including while search is focused. There is no titlebar with traffic-light buttons and no close button inside the content. Drag the strip to move the window; resize at its edges. Search finds individual settings, including sound, retention and permissions. Ting's menu keeps quick actions on top; config/reload/agent commands are under **Tools**, and updates/About under **Ting**.
 - **App shortcuts:** in launcha, select an app, a micro-app, Clipbawd, Chatta, Emojja or Poppa and press `⌘⇧K`, or use its context menu to record a global shortcut. launcha shows the assigned key on each row. A new shortcut replaces the old one. Ting asks before taking a shortcut from another app. Launcher, micro-app and window-command hotkeys are reserved.
 - **Fast sequences:** selecta shows the menu immediately by default. To keep it hidden while typing a familiar sequence, increase **Settings › Keys & Launch › Show menu after**.
 - **Keyboard layouts:** bindings use physical keys and keep working across layouts. Launcha also understands text typed with the wrong layout.
@@ -66,9 +66,21 @@ On first launch, choose a non-modifier key to use as your leader. If you switch 
 
 ![Launcha searches apps as you type](docs/images/launcha.webp)
 
+## Widga
+
+[Widga](docs/widgets/README.md) displays desktop widgets on the primary display.
+It is off by default. To try it with just the built-in clock, copy the
+[clock example](docs/widgets/examples/minimal/) into an empty
+`~/.config/ting/widgets/` folder and turn on **Settings › Widga › Use Widga**.
+
+Check existing widgets before enabling Widga. They can start previously
+approved micro-apps automatically, even while hidden. **Toggle Widget** in
+Selecta changes visibility. Disable a widget in Settings to stop its
+subscriptions. Other widgets can still use the same source.
+
 ## Micro-apps
 
-Micro-apps are small, user-approved tools defined as YAML files. A tool can ask for input, read the clipboard or current context, run shell or Python code, make HTTP, AI or local ACP (`chatta:`) requests, and show or paste its result. The folder starts empty; Ting installs no scripts automatically and has no built-in editor. In **Settings › Micro-apps › Browse Gallery**, install a [curated micro-app](docs/micro-apps/gallery/) and optionally record a hotkey. Install never runs or approves it. **Settings › Micro-apps** also lets you adjust the maximum timeout, result panel width, result text size, and the delay before the Running panel shows.
+Micro-apps are small, user-approved tools defined as YAML files. A tool can ask for input, read the clipboard or current context, run shell, Python or experimental Swift code, make HTTP, AI or local ACP (`chatta:`) requests, and show or paste its result. The folder starts empty; Ting installs no scripts automatically and has no built-in editor. In **Settings › Micro-apps › Browse Gallery**, install a [curated micro-app](docs/micro-apps/gallery/) and optionally record a hotkey. Install never runs or approves it. **Settings › Micro-apps** also lets you adjust the maximum timeout, result panel width, result text size, and the delay before the Running panel shows.
 
 An approved micro-app can read a snapshot of Clipbawd history with `${clipboard[-1]}` (newest), `${clipboard[-2]}` (previous), and so on. Text, links and colors return text; files return newline-separated paths. Images, videos, missing entries, disabled history and headless runs fail explicitly. The snapshot stays fixed for the run. Use `env:` for shell commands, never interpolate history into shell code:
 
@@ -115,6 +127,7 @@ Read the [security policy](SECURITY.md) for the security model and private vulne
 ## Documentation
 
 - [Configuration and key bindings](docs/CONFIGURING.md)
+- [Widga configuration and examples](docs/widgets/README.md)
 - [Micro-app format and examples](docs/micro-apps/FORMAT.md)
 - [Release notes](docs/releases/)
 - [Ting on bobuk.io](https://bobuk.io/apps/ting/)
