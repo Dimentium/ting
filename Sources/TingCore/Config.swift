@@ -329,6 +329,53 @@ public struct MicroAppsSettings: Equatable, Sendable, Codable {
     }
 }
 
+/// Widga's global switch and per-widget overrides.
+/// JSON: {"enabled": Bool, "disabled": [widget id], "suppressedFailures": [block id]}.
+/// The subsystem defaults to off.
+public struct WidgaSettings: Equatable, Sendable, Codable {
+    public static let allWidgets = "widga"
+    public static let pointWords: Set<String> = ["left", "right", "top", "bottom", "center"]
+    public static let reservedNames = pointWords.union([allWidgets, "widget", "block", "screen", "visibleFrame", "hidden"])
+
+    public var enabled = false
+    public private(set) var disabled: [String] = []
+    public private(set) var suppressedFailures: [String] = []
+
+    public init() {}
+
+    public mutating func setEnabled(_ isEnabled: Bool, for id: String) {
+        var ids = Set(disabled)
+        if isEnabled { ids.remove(id) } else { ids.insert(id) }
+        disabled = ids.sorted()
+    }
+
+    public func isEnabled(_ id: String) -> Bool { !disabled.contains(id) }
+
+    public mutating func setFailureSuppressed(_ suppressed: Bool, for id: String) {
+        var ids = Set(suppressedFailures)
+        if suppressed { ids.insert(id) } else { ids.remove(id) }
+        suppressedFailures = ids.sorted()
+    }
+
+    public func isFailureSuppressed(_ id: String) -> Bool { suppressedFailures.contains(id) }
+
+    private enum CodingKeys: String, CodingKey { case enabled, disabled, suppressedFailures }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        disabled = Array(Set(try container.decodeIfPresent([String].self, forKey: .disabled) ?? [])).sorted()
+        suppressedFailures = Array(Set(try container.decodeIfPresent([String].self, forKey: .suppressedFailures) ?? [])).sorted()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if enabled { try container.encode(true, forKey: .enabled) }
+        if !disabled.isEmpty { try container.encode(disabled, forKey: .disabled) }
+        if !suppressedFailures.isEmpty { try container.encode(suppressedFailures, forKey: .suppressedFailures) }
+    }
+}
+
 /// Chatta settings: AI agent chat window and defaults for `chatta:` micro-app steps.
 /// JSON: {"hotkey": Hotkey string or null, "agent": preset id or null, "model": String or null,
 ///        "effort": String or null, "idleTimeoutMinutes": Int (0 = never), "allowTools": Bool}.

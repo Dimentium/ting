@@ -18,6 +18,9 @@ let package = Package(
             dependencies: [.product(name: "BobukCore", package: "BobukKit")],
             path: "Sources/TingCore",
             swiftSettings: [.swiftLanguageMode(.v5)]),
+        // Widga file models and validation are shared by Ting, its resident and offline tools.
+        .target(name: "TingWidga", dependencies: ["TingCore"], path: "Sources/TingWidga",
+                swiftSettings: [.swiftLanguageMode(.v5)]),
         // Shared execution engine for the app and the console tool.
         .target(name: "TingRuntime", dependencies: ["TingCore", .product(name: "BobukCore", package: "BobukKit")],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
@@ -26,7 +29,7 @@ let package = Package(
         // The menu-bar app (AppKit + SwiftUI + Carbon).
         .executableTarget(
             name: "Ting",
-            dependencies: ["TingCore", "TingRuntime", .product(name: "Sparkle", package: "Sparkle"),
+            dependencies: ["TingCore", "TingRuntime", "TingWidga", .product(name: "Sparkle", package: "Sparkle"),
                            .product(name: "BobukCore", package: "BobukKit"),
                            .product(name: "BobukSystem", package: "BobukKit"),
                            .product(name: "BobukUI", package: "BobukKit"),
