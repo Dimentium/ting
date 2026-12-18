@@ -26,6 +26,13 @@ let package = Package(
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "ting-micro", dependencies: ["TingRuntime"], path: "Sources/TingMicroCLI",
                           swiftSettings: [.swiftLanguageMode(.v5)]),
+        // Widget validation and the supervised Widga resident.
+        .executableTarget(name: "ting-widgets", dependencies: [
+            "TingCore", "TingRuntime", "TingWidga", .product(name: "BobukUI", package: "BobukKit"),
+            .product(name: "BobukSystem", package: "BobukKit")], path: "Sources/TingWidgets",
+                          swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "TingWidgetsTests", dependencies: ["ting-widgets", "TingCore", "TingWidga", "TingRuntime"],
+                    swiftSettings: [.swiftLanguageMode(.v5)]),
         // The menu-bar app (AppKit + SwiftUI + Carbon).
         .executableTarget(
             name: "Ting",
