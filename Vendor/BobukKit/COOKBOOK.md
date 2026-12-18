@@ -699,6 +699,24 @@ For UI sessions (`AgentChatSession`), pass `initialModel:` and `initialEffort:` 
 - **Built-in chat UX:** auto-connects on `⌘↩` from disconnected/idle state, collapsible tool/thought activity disclosure, jump-to-bottom (`↓`) pill when scrolled up, drag-and-drop files or paste images (`ACPAttachment`; `⌘V` with an image and no text on the clipboard attaches it, since the composer field pastes only text), `Regenerate` on the last reply, and `↑`/`↓` prompt history recall.
 - **Markdown & raw copy:** `AgentChatView` renders Markdown (headings, lists, tables, horizontal rules, blockquotes, inline styles, and fenced code blocks with a per-block Copy button). Every message supports text selection, hover **Copy Markdown**, right-click **Copy Markdown**, and **double-click** to copy the exact raw Markdown as plain text (`NSPasteboard.PasteboardType.string`, never RTF).
 - **No credentials in BobukKit:** the local CLI must already be authenticated in Terminal; `ACPClient` maps `-32000` auth errors to `ACPError.authenticationRequired`.
+- **Replies in your own chat (direct API, another provider):** render each assistant message with `ChatAssistantReply(markdown:status:tokens:pasteboard:onRegenerate:activity:)` instead of a plain `Text`; it is the component `AgentChatView` uses, so lists, fenced code, bold, `.chatTextScale(_:)`, selection, double-click and hover/right-click **Copy Markdown** (the exact source as plain text) match. Pass `status:` (e.g. `"GENERATING · MODEL"`) while the reply streams, `onRegenerate:` only on the last reply, and an empty `markdown` shows `…` until text arrives. Keep composer recall identical with `ChatPromptHistory`:
+
+```swift
+@ObservationIgnored var history = ChatPromptHistory()   // in your @Observable session
+func send() { history.record(draft); /* … */ }           // trims, skips empty and repeats of the latest, keeps 50
+
+TextField("Message…", text: $chat.draft, axis: .vertical)
+    .onKeyPress(.upArrow) {
+        guard let text = chat.history.recallPrevious(draft: chat.draft) else { return .ignored } // only from an empty draft
+        chat.draft = text
+        return .handled
+    }
+    .onKeyPress(.downArrow) {
+        guard let text = chat.history.recallNext() else { return .ignored } // past the newest: the stashed draft
+        chat.draft = text
+        return .handled
+    }
+```
 - **Complete replies only:** `chat.lastReply` is populated only after `stopReason == "end_turn"` with non-empty text, never on cancelled or truncated turns. Always validate it before deriving app actions, and never execute it as code.
 - **Process boundary vs. ACP callbacks:** `ACPClient` advertises empty `clientCapabilities`, attaches no MCP servers, rejects `session/request_permission` and unknown server methods, and disconnects on unexpected `tool_call` execution (`ACPError.unexpectedTool`). That does **not** restrict the agent's own built-in tools — the caller owns process confinement, working directory, and environment. Keep ACP policy and process isolation separate.
 - **Offline tests:** pass a small `/bin/bash` fixture script to `ACPLaunchConfiguration(..., isolation: .unrestricted)` (see `Tests/BobukCoreTests/ACPClientTests.swift` and `Tests/BobukUITests/AgentChatSessionTests.swift`). Never call live models or real credentials in tests.

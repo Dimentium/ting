@@ -1,4 +1,4 @@
-// Settings › Chatta: hotkey, default ACP agent/model/effort and idle subprocess timeout.
+// Settings › Chatta: provider, ACP defaults and session preferences.
 import BobukCore
 import BobukUI
 import SwiftUI
@@ -20,6 +20,18 @@ struct ChattaSettingsView: View {
         Form {
             Section {
                 LabeledContent("Hotkey") { ChattaHotkeyField() }
+                Picker("Chat provider", selection: model.binding(\.chatta.chatProvider)) {
+                    Text("ACP agent").tag(ChattaSettings.ChatProvider.acp)
+                    Text("OpenAI-compatible API").tag(ChattaSettings.ChatProvider.openAICompatible)
+                }
+            } header: { SettingsSectionTitle("Chat") }
+            .id("chatta")
+
+            if settings.chatProvider == .openAICompatible {
+                OpenAIChatSettings()
+            }
+
+            Section {
                 LabeledContent("Default agent") {
                     Picker("", selection: Binding(
                         get: { settings.agent ?? "" },
@@ -68,10 +80,9 @@ struct ChattaSettingsView: View {
                     .labelsHidden()
                     .frame(width: 160)
                 }
-                Text("Used by the Chatta window and by `chatta:` steps in micro-apps when a step does not specify its own agent, model or effort.")
+                Text("Used for ACP chat, Configure Ting, and `chatta:` steps that inherit the agent, model or effort.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { SettingsSectionTitle("Agent") }
-            .id("chatta")
 
             Section {
                 Toggle("Allow agent tools in Chat mode", isOn: model.binding(\.chatta.allowTools))

@@ -3,6 +3,71 @@ import BobukCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Composer prompt history with ↑/↓ recall, shared by every chat (`AgentChatSession` and app chats
+/// over other providers) so they all recall the same way:
+/// - `record(_:)` keeps the trimmed prompt, skips empty ones and an exact repeat of the latest one,
+///   keeps at most `limit` entries (the oldest goes first) and ends any recall in progress.
+/// - `recallPrevious(draft:)` starts only from an empty (whitespace-only) draft, which it stashes,
+///   and then walks back to the oldest entry; it returns `nil` when there is nothing to recall.
+/// - `recallNext()` walks forward and past the newest entry gives back the stashed draft.
+public struct ChatPromptHistory: Equatable, Sendable {
+    public static let defaultLimit = 50
+
+    public let limit: Int
+    public private(set) var entries: [String] = []
+    private var cursor: Int?
+    private var stashedDraft = ""
+
+    public init(limit: Int = ChatPromptHistory.defaultLimit) {
+        self.limit = max(1, limit)
+    }
+
+    /// True while ↑/↓ shows an entry instead of the user's own draft.
+    public var isRecalling: Bool { cursor != nil }
+
+    /// Records a sent prompt and ends any recall in progress.
+    public mutating func record(_ prompt: String) {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty, entries.last != text {
+            entries.append(text)
+            if entries.count > limit { entries.removeFirst(entries.count - limit) }
+        }
+        endRecall()
+    }
+
+    /// ↑: the previous entry to show in the composer, or `nil` when ↑ should do its usual thing.
+    public mutating func recallPrevious(draft: String) -> String? {
+        guard !entries.isEmpty else { return nil }
+        if let current = cursor {
+            guard current > 0 else { return nil }
+            cursor = current - 1
+        } else {
+            guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            stashedDraft = draft
+            cursor = entries.count - 1
+        }
+        return cursor.map { entries[$0] }
+    }
+
+    /// ↓: the next entry, or the stashed draft past the newest one; `nil` when not recalling.
+    public mutating func recallNext() -> String? {
+        guard let current = cursor else { return nil }
+        if current + 1 < entries.count {
+            cursor = current + 1
+            return entries[current + 1]
+        }
+        let draft = stashedDraft
+        endRecall()
+        return draft
+    }
+
+    /// Forgets the recall position and stashed draft, keeping the entries.
+    public mutating func endRecall() {
+        cursor = nil
+        stashedDraft = ""
+    }
+}
+
 /// Text-only chat state shared by apps; the app owns the prompt and interprets complete replies.
 @MainActor @Observable public final class AgentChatSession {
     public enum Phase: Equatable { case disconnected, connecting, ready, switching, replying, stopping }
@@ -32,7 +97,9 @@ import UniformTypeIdentifiers
     public private(set) var activeTool: String?
     public private(set) var error: String?
     public private(set) var attachments: [ACPAttachment] = []
-    public private(set) var promptHistory: [String] = []
+    /// Sent prompts for ↑/↓ recall; the same rules as any app chat using `ChatPromptHistory`.
+    public private(set) var history = ChatPromptHistory()
+    public var promptHistory: [String] { history.entries }
     /// Non-nil when the agent tried to call a tool while tools were disabled and the app wants
     /// to ask the user whether to allow tools always, for this session, or not at all.
     public private(set) var pendingToolApproval: PendingToolApproval?
@@ -61,8 +128,6 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var pendingChunks = ""
     @ObservationIgnored private var pendingReplyID: UUID?
     @ObservationIgnored private var declinedToolsInSession = false
-    @ObservationIgnored private var historyCursor: Int?
-    @ObservationIgnored private var stashedDraft = ""
     @ObservationIgnored private var lastSentAttachments: [ACPAttachment] = []
     private var generation = 0
     private let makeClient: () throws -> ACPClient
@@ -139,37 +204,16 @@ import UniformTypeIdentifiers
 
     @discardableResult
     public func recallPreviousPrompt() -> Bool {
-        guard !promptHistory.isEmpty else { return false }
-        if historyCursor == nil {
-            guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-            stashedDraft = draft
-            historyCursor = promptHistory.count - 1
-        } else if let cursor = historyCursor, cursor > 0 {
-            historyCursor = cursor - 1
-        } else {
-            return false
-        }
-        if let cursor = historyCursor {
-            draft = promptHistory[cursor]
-            return true
-        }
-        return false
+        guard let text = history.recallPrevious(draft: draft) else { return false }
+        draft = text
+        return true
     }
 
     @discardableResult
     public func recallNextPrompt() -> Bool {
-        guard let cursor = historyCursor else { return false }
-        if cursor + 1 < promptHistory.count {
-            let next = cursor + 1
-            historyCursor = next
-            draft = promptHistory[next]
-            return true
-        } else {
-            historyCursor = nil
-            draft = stashedDraft
-            stashedDraft = ""
-            return true
-        }
+        guard let text = history.recallNext() else { return false }
+        draft = text
+        return true
     }
 
     fileprivate var needsModelCatalog: Bool {
@@ -274,12 +318,7 @@ import UniformTypeIdentifiers
             error = ACPError.promptTooLarge.localizedDescription
             return
         }
-        if !rawText.isEmpty, promptHistory.last != rawText {
-            promptHistory.append(rawText)
-            if promptHistory.count > 50 { promptHistory.removeFirst() }
-        }
-        historyCursor = nil
-        stashedDraft = ""
+        history.record(rawText)
         lastSentAttachments = outgoingAttachments
         draft = ""
         attachments.removeAll()
@@ -561,8 +600,7 @@ import UniformTypeIdentifiers
         pendingChunks.removeAll(keepingCapacity: false)
         pendingReplyID = nil
         attachments.removeAll()
-        historyCursor = nil
-        stashedDraft = ""
+        history.endRecall()
         lastSentAttachments.removeAll()
         let old = client
         client = nil
@@ -680,7 +718,7 @@ import UniformTypeIdentifiers
     }
 }
 
-private struct ChatColors {
+struct ChatColors {
     let panel: Color
     let elevated: Color
     let field: Color
@@ -1193,74 +1231,16 @@ public struct AgentChatView: View {
 
     private func assistantTurn(_ message: AgentChatSession.Message, streaming: Bool) -> some View {
         let isLastAssistant = message.id == session.messages.last(where: { !$0.isUser })?.id
-        return VStack(alignment: .leading, spacing: 8) {
+        return ChatAssistantReply(
+            markdown: message.text,
+            status: streaming ? streamingStatus : nil,
+            colors: colors,
+            onRegenerate: isLastAssistant && session.canRegenerate ? { session.regenerate() } : nil
+        ) {
             if !message.tools.isEmpty || !message.thoughts.isEmpty {
                 activityDisclosure(for: message)
             }
-
-            if message.text.isEmpty {
-                Text("…")
-                    .font(.system(size: scaled(13.5)))
-                    .foregroundStyle(colors.muted)
-            } else {
-                ChatMarkdownView(
-                    rawMarkdown: message.text,
-                    ink: colors.ink,
-                    muted: colors.muted,
-                    accent: colors.accent,
-                    elevated: colors.elevated,
-                    line: colors.line,
-                    scale: CGFloat(textScale)
-                )
-                .equatable()
-            }
-
-            if streaming {
-                StreamingStatusView(
-                    text: streamingStatus,
-                    accent: colors.accent,
-                    ink: colors.ink,
-                    muted: colors.muted
-                )
-                .padding(.top, 2)
-            } else if copiedMessageID == message.id {
-                copiedPill
-            } else if hoveredMessageID == message.id, !message.text.isEmpty {
-                HStack(spacing: 6) {
-                    hoverCopyButton(message)
-                    if isLastAssistant, session.canRegenerate {
-                        Button { session.regenerate() } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: scaled(9.5)))
-                                Text("Regenerate")
-                                    .font(.system(size: scaled(10.5), weight: .medium))
-                            }
-                            .foregroundStyle(colors.muted)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(colors.elevated, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
         }
-        .padding(.leading, 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onHover { hovering in
-            if hovering { hoveredMessageID = message.id }
-            else if hoveredMessageID == message.id { hoveredMessageID = nil }
-        }
-        .onTapGesture(count: 2) { copyRawMarkdown(message) }
-        .contextMenu {
-            Button("Copy Markdown") { copyRawMarkdown(message) }
-            if isLastAssistant, session.canRegenerate {
-                Button("Regenerate") { session.regenerate() }
-            }
-        }
-        .help("Double-click to copy raw Markdown")
     }
 
     private func activityDisclosure(for message: AgentChatSession.Message) -> some View {
@@ -1323,32 +1303,12 @@ public struct AgentChatView: View {
     }
 
     private func hoverCopyButton(_ message: AgentChatSession.Message) -> some View {
-        Button { copyRawMarkdown(message) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "doc.on.doc")
-                    .font(.system(size: scaled(9.5)))
-                Text("Copy Markdown")
-                    .font(.system(size: scaled(10.5), weight: .medium))
-            }
-            .foregroundStyle(colors.muted)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(colors.elevated, in: Capsule())
-        }
-        .buttonStyle(.plain)
+        ChatPillButton(title: "Copy Markdown", systemImage: "doc.on.doc", colors: colors,
+                       scale: CGFloat(textScale)) { copyRawMarkdown(message) }
     }
 
     private var copiedPill: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "checkmark")
-                .font(.system(size: scaled(9.5), weight: .semibold))
-            Text("Copied Markdown")
-                .font(.system(size: scaled(10.5), weight: .medium))
-        }
-        .foregroundStyle(colors.accent)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
-        .background(colors.accentSurface, in: Capsule())
+        ChatCopiedPill(colors: colors, scale: CGFloat(textScale))
     }
 
     private var streamingStatus: String {
@@ -1942,7 +1902,7 @@ public struct AgentChatView: View {
 }
 
 /// Subtle shimmer sweep across the streaming status label with a gently pulsing accent dot.
-private struct StreamingStatusView: View {
+struct StreamingStatusView: View {
     let text: String
     let accent: Color
     let ink: Color

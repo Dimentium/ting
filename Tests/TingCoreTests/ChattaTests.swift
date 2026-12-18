@@ -71,6 +71,19 @@ import Testing
         #expect(try decode(#"{"chatta":{"sendKey":"space"}}"#).chatta.sendKey == .commandReturn)
     }
 
+    @Test func directChatSettingsKeepAgentDefaultsSeparate() throws {
+        let legacy = try decode(#"{"chatta":{"agent":"codex","model":"agent-model"}}"#)
+        #expect(legacy.chatta.chatProvider == .acp)
+        #expect(legacy.chatta.openAICompatible == nil)
+
+        var direct = legacy
+        direct.chatta.chatProvider = .openAICompatible
+        direct.chatta.openAICompatible = .init(baseURL: "http://localhost:11434/v1", model: "local-model")
+        #expect(try ConfigCodec.decode(ConfigCodec.encode(direct)) == direct)
+        #expect(direct.chatta.agent == "codex")
+        #expect(direct.chatta.model == "agent-model")
+    }
+
     @Test func hotkeyConflictsAndReservation() throws {
         var config = Config()
         config.leader = Hotkey(string: "f13")

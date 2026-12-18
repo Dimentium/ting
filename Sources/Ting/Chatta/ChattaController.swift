@@ -1,4 +1,4 @@
-// Chatta: Ting's ACP agent chat window (general text-only chat and Ting configuration workspace).
+// Chatta: general chat and Ting's ACP configuration workspace.
 import AppKit
 import BobukCore
 import BobukSystem
@@ -19,6 +19,12 @@ final class ChattaController: NSObject, NSWindowDelegate {
     var sendKey = ChatSendKey.commandReturn
     @ObservationIgnored private let onTextScale: ((Double) -> Void)?
     var toolsOverrideForSession: Bool? = nil
+    private(set) var chatProvider: ChattaSettings.ChatProvider = .acp
+    private(set) var openAIConnection: ChattaSettings.OpenAICompatible?
+    /// Chat mode over an OpenAI-compatible API (Configure Ting and micro-apps stay on ACP).
+    let openAIChat: OpenAIChatSession
+
+    var usesOpenAIChat: Bool { mode == .chat && chatProvider == .openAICompatible }
 
     var effectiveAllowTools: Bool {
         toolsOverrideForSession ?? allowToolsPermanently
@@ -101,8 +107,12 @@ final class ChattaController: NSObject, NSWindowDelegate {
         onTextScale: ((Double) -> Void)? = nil,
         preferences: AgentChatPreferences? = nil,
         installedAgents: (() -> [ACPAgentPreset])? = nil,
-        customClientFactory: ((ChattaMode, ACPAgentPreset, Bool, ACPAccessPolicy) throws -> ACPClient)? = nil
+        customClientFactory: ((ChattaMode, ACPAgentPreset, Bool, ACPAccessPolicy) throws -> ACPClient)? = nil,
+        openAIChat: OpenAIChatSession? = nil
     ) {
+        // Without a window (tests) API keys stay in memory, never in the Keychain.
+        self.openAIChat = openAIChat
+            ?? OpenAIChatSession(credentials: presentsWindow ? OpenAIChatKeychain() : OpenAIChatMemoryCredentials())
         self.theme = theme
         self.presentsWindow = presentsWindow
         self.configURL = configURL
@@ -144,6 +154,16 @@ final class ChattaController: NSObject, NSWindowDelegate {
     }
 
     func configure(_ settings: ChattaSettings) {
+        let providerChanged = chatProvider != settings.chatProvider
+        if providerChanged || openAIConnection != settings.openAICompatible {
+            openAIChat.reset()
+        }
+        chatProvider = settings.chatProvider
+        openAIConnection = settings.openAICompatible
+        if providerChanged && mode == .chat {
+            session.disconnect()
+            toolsOverrideForSession = nil
+        }
         session.idleTimeout = settings.idleTimeout
         if textScale != settings.textScale { textScale = settings.textScale }
         if sendKey != settings.sendKey { sendKey = settings.sendKey }
@@ -155,7 +175,7 @@ final class ChattaController: NSObject, NSWindowDelegate {
         allowToolsPermanently = settings.allowTools
         if toolsChanged {
             toolsOverrideForSession = nil
-            if mode == .chat && session.phase == .ready && session.messages.isEmpty {
+            if mode == .chat && !usesOpenAIChat && session.phase == .ready && session.messages.isEmpty {
                 session.reconnectKeepingTranscript()
             }
         }
@@ -174,6 +194,7 @@ final class ChattaController: NSObject, NSWindowDelegate {
                 isSwitchingProgrammatically = false
             }
         }
+        if providerChanged && mode == .chat && isVisible && !usesOpenAIChat { session.connect() }
     }
 
     func recordPreferences() {
@@ -192,16 +213,17 @@ final class ChattaController: NSObject, NSWindowDelegate {
             AppActivation.activate()
             win.makeKeyAndOrderFront(nil)
             win.orderFrontRegardless()
-            session.requestComposerFocus()
+            requestComposerFocus()
             DispatchQueue.main.async { [weak self, weak win] in
                 guard let self, let win, win.isVisible else { return }
                 if !NSApp.isActive || !win.isKeyWindow {
                     AppActivation.activate()
                     win.makeKeyAndOrderFront(nil)
                 }
-                self.session.requestComposerFocus()
+                self.requestComposerFocus()
             }
         }
+        guard !usesOpenAIChat else { return }
         if autoConnect && session.phase == .disconnected {
             session.connect()
         } else if session.phase == .ready {
@@ -221,16 +243,17 @@ final class ChattaController: NSObject, NSWindowDelegate {
     /// Switches between Chat (text-only / optional tools) and Configure Ting (config workspace).
     func setMode(_ next: ChattaMode, reconnect: Bool = true) {
         guard next != mode else { return }
+        if usesOpenAIChat { openAIChat.reset() }
         if session.phase != .disconnected || !session.messages.isEmpty {
             session.disconnect()
         }
         mode = next
         toolsOverrideForSession = nil
         injectedSetupPrompt = false
-        if reconnect && (presentsWindow || customClientFactory != nil) {
+        if reconnect && !usesOpenAIChat && (presentsWindow || customClientFactory != nil) {
             session.connect()
         }
-        if presentsWindow { session.requestComposerFocus() }
+        if presentsWindow { requestComposerFocus() }
     }
 
     /// Starts a clean session in the current mode.
@@ -243,6 +266,11 @@ final class ChattaController: NSObject, NSWindowDelegate {
     }
 
     func newChat() {
+        if usesOpenAIChat {
+            openAIChat.reset()
+            if presentsWindow { requestComposerFocus() }
+            return
+        }
         session.disconnect()
         toolsOverrideForSession = nil
         injectedSetupPrompt = false
@@ -252,9 +280,17 @@ final class ChattaController: NSObject, NSWindowDelegate {
         if presentsWindow { session.requestComposerFocus() }
     }
 
+    private func requestComposerFocus() {
+        if usesOpenAIChat {
+            openAIChat.requestComposerFocus()
+        } else {
+            session.requestComposerFocus()
+        }
+    }
+
     /// Toggles agent tools for the current Chat session and reconnects if active.
     func toggleChatTools() {
-        guard mode == .chat else { return }
+        guard mode == .chat, !usesOpenAIChat else { return }
         guard session.phase == .ready || session.phase == .disconnected else { return }
         let next = !effectiveAllowTools
         toolsOverrideForSession = (next == allowToolsPermanently) ? nil : next
@@ -273,12 +309,13 @@ final class ChattaController: NSObject, NSWindowDelegate {
         if customClientFactory == nil, case .needsACPAdapter = selectedAgent.detectAvailability() {
             return
         }
-        if (isVisible || customClientFactory != nil) && session.phase == .disconnected {
+        if !usesOpenAIChat && (isVisible || customClientFactory != nil) && session.phase == .disconnected {
             session.connect()
         }
     }
 
     func shutdown() async {
+        openAIChat.reset()
         preferences.record(from: session)
         await session.shutdown()
     }

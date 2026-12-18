@@ -1,7 +1,9 @@
+import AppKit
 import BobukCore
 import BobukTestSupport
 @testable import BobukUI
 import Foundation
+import SwiftUI
 import Testing
 
 @MainActor struct AgentChatSessionTests {
@@ -48,6 +50,145 @@ import Testing
             .rule,
             .table(headers: ["Agent", "Status"], rows: [["Antigravity", "Ready"], ["Kimi", "Ready"]]),
         ])
+    }
+
+    @Test func assistantReplyMarkdownKeepsListsCodeAndInlineBold() {
+        let raw = """
+        Use **bold** and `code`.
+
+        - First **step**
+        * Second step
+        2. Numbered
+
+        ```bash
+        - not a list
+        **not bold**
+        ```
+        """
+        #expect(ChatMarkdownBlock.parse(raw) == [
+            .paragraph("Use **bold** and `code`."),
+            .bullet("First **step**"),
+            .bullet("Second step"),
+            .ordered(number: "2", text: "Numbered"),
+            .code(language: "bash", code: "- not a list\n**not bold**"),
+        ])
+
+        let inline = ChatMarkdownView.inlineMarkdown("Use **bold** and `code`.")
+        #expect(String(inline.characters) == "Use bold and code.")
+        let bold = inline.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+        #expect(bold.map { String(inline[$0.range].characters) } == ["bold"])
+        let code = inline.runs.filter { $0.inlinePresentationIntent?.contains(.code) == true }
+        #expect(code.map { String(inline[$0.range].characters) } == ["code"])
+        // A broken marker stays visible instead of dropping the text.
+        #expect(String(ChatMarkdownView.inlineMarkdown("2 ** 3 = 8").characters) == "2 ** 3 = 8")
+    }
+
+    @Test func assistantReplyRendersAtTheChatTextScale() {
+        let tokens = ThemeTokens(colors: ThemePreset.amber.colors(dark: false))
+        func height(_ scale: Double) -> CGFloat {
+            let reply = ChatAssistantReply(markdown: "# Title\n\n- **One**\n- Two\n\n```swift\nlet x = 1\n```",
+                                           status: "GENERATING", tokens: tokens, onRegenerate: {})
+            return NSHostingView(rootView: reply.chatTextScale(scale).frame(width: 320)).fittingSize.height
+        }
+        #expect(height(1) > 60)
+        #expect(height(1.5) > height(1) * 1.2)
+    }
+
+    @Test(arguments: ChatReplyCopyTrigger.allCases)
+    func assistantReplyCopiesExactMarkdownAsPlainText(_ trigger: ChatReplyCopyTrigger) {
+        let pasteboard = NSPasteboard(name: .init("bobukkit-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let tokens = ThemeTokens(colors: ThemePreset.amber.colors(dark: true))
+        let raw = "  **Bold** reply\n\n- item\n\n```swift\nlet x = 1\n```\n"
+        pasteboard.clearContents()
+        pasteboard.setString("stale", forType: .string)
+
+        #expect(ChatAssistantReply(markdown: raw, tokens: tokens, pasteboard: pasteboard).copy(trigger))
+        #expect(pasteboard.string(forType: .string) == raw)
+        // Plain text only (the pasteboard adds the legacy alias of `.string` itself): no RTF or HTML.
+        let plainText: Set<NSPasteboard.PasteboardType> = [.string, .init("NSStringPboardType")]
+        #expect(pasteboard.types?.contains(.string) == true)
+        #expect(Set(pasteboard.types ?? []).isSubset(of: plainText))
+
+        // A reply that has not streamed any text yet copies nothing and keeps the pasteboard.
+        #expect(!ChatAssistantReply(markdown: "", tokens: tokens, pasteboard: pasteboard).copy(trigger))
+        #expect(pasteboard.string(forType: .string) == raw)
+    }
+
+    @Test func promptHistoryRecallsAndRestoresTheDraft() {
+        var history = ChatPromptHistory()
+        history.record("First")
+        history.record("  Second  ")
+        #expect(history.entries == ["First", "Second"])
+
+        // Recall starts only from an empty draft, so ↑ in typed text moves the caret instead.
+        #expect(history.recallPrevious(draft: "typed") == nil)
+        #expect(!history.isRecalling)
+
+        #expect(history.recallPrevious(draft: "  ") == "Second")
+        #expect(history.isRecalling)
+        #expect(history.recallPrevious(draft: "Second") == "First")
+        #expect(history.recallPrevious(draft: "First") == nil)  // oldest entry is the bound
+        #expect(history.recallNext() == "Second")
+        #expect(history.recallNext() == "  ")  // past the newest entry: the stashed draft
+        #expect(!history.isRecalling)
+        #expect(history.recallNext() == nil)
+
+        // Sending while recalling ends the recall.
+        _ = history.recallPrevious(draft: "")
+        history.record("Third")
+        #expect(!history.isRecalling)
+        #expect(history.recallNext() == nil)
+
+        var empty = ChatPromptHistory()
+        #expect(empty.recallPrevious(draft: "") == nil)
+        #expect(empty.recallNext() == nil)
+    }
+
+    @Test func promptHistoryDeduplicatesAndKeepsItsBound() {
+        var history = ChatPromptHistory()
+        history.record("Same")
+        history.record("Same\n")
+        history.record("")
+        history.record("   \n")
+        history.record("Other")
+        history.record("Same")
+        #expect(history.entries == ["Same", "Other", "Same"])  // only a repeat of the latest is skipped
+
+        var bounded = ChatPromptHistory()
+        for index in 1...60 { bounded.record("Prompt \(index)") }
+        #expect(ChatPromptHistory.defaultLimit == 50)
+        #expect(bounded.entries.count == 50)
+        #expect(bounded.entries.first == "Prompt 11")
+        #expect(bounded.entries.last == "Prompt 60")
+
+        var small = ChatPromptHistory(limit: 2)
+        for prompt in ["a", "b", "c"] { small.record(prompt) }
+        #expect(small.entries == ["b", "c"])
+        #expect(ChatPromptHistory(limit: 0).limit == 1)
+    }
+
+    @Test func sessionUsesTheSharedPromptHistory() {
+        let chat = AgentChatSession(makeClient: { throw ACPError.disconnected })
+        chat.draft = "  Ask once  "
+        chat.send()
+        chat.draft = "Ask once"
+        chat.send()
+        #expect(chat.promptHistory == ["Ask once"])
+        #expect(chat.history.entries == chat.promptHistory)
+
+        chat.draft = "Draft in progress"
+        #expect(!chat.recallPreviousPrompt())
+        #expect(chat.draft == "Draft in progress")
+
+        chat.draft = ""
+        #expect(chat.recallPreviousPrompt())
+        #expect(chat.draft == "Ask once")
+        #expect(!chat.recallPreviousPrompt())
+        #expect(chat.draft == "Ask once")
+        #expect(chat.recallNextPrompt())
+        #expect(chat.draft.isEmpty)
+        #expect(!chat.recallNextPrompt())
     }
 
     @Test func autoConnectsOnSendAndSupportsHistoryAndRegenerate() async throws {

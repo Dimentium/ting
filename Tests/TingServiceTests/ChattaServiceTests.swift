@@ -1,6 +1,6 @@
 import AppKit
 import BobukCore
-import BobukUI
+@testable import BobukUI
 import Foundation
 import SwiftUI
 import XCTest
@@ -41,6 +41,10 @@ final class ChattaServiceTests: XCTestCase {
         let theme = ThemeStore(defaults: suite, keys: ThemeStore.tingKeys,
                                defaultAppearance: .dark, defaultPreset: .amber, appliesToApplication: false)
 
+        OpenAIChatStub.reset()
+        let urlSession = mockProviderSession()
+        defer { urlSession.invalidateAndCancel() }
+        let credentials = FlakyOpenAICredentials()
         let controller = ChattaController(
             theme: theme,
             configURL: dir.appendingPathComponent("config.json"),
@@ -61,7 +65,8 @@ final class ChattaServiceTests: XCTestCase {
                     ),
                     requestTimeout: .seconds(2)
                 )
-            }
+            },
+            openAIChat: OpenAIChatSession(credentials: credentials, urlSession: urlSession)
         )
         defer { Task { await controller.shutdown() } }
 
@@ -74,6 +79,49 @@ final class ChattaServiceTests: XCTestCase {
         let initialSize = win.frame.size
         win.contentView?.layoutSubtreeIfNeeded()
         XCTAssertEqual(win.frame.size, initialSize)
+
+        // Direct Chat never launches ACP. Configure Ting still uses the agent.
+        var direct = ChattaSettings()
+        direct.chatProvider = .openAICompatible
+        direct.openAICompatible = .init(baseURL: "https://provider.example/completed/v1", model: "test-model")
+        try credentials.setKey("controller-key", for: OpenAIChatEndpoint("https://provider.example/completed/v1"))
+        controller.configure(direct)
+        controller.open()
+        XCTAssertTrue(controller.usesOpenAIChat)
+        XCTAssertEqual(controller.session.phase, .disconnected)
+
+        // The composer sends to the mock provider with the endpoint's key; the reply is shared Markdown.
+        let chat = controller.openAIChat
+        chat.draft = "Hello provider"
+        chat.send(controller.openAIConnection)
+        await chat.waitForReply()
+        XCTAssertNil(chat.error)
+        XCTAssertEqual(OpenAIChatStub.requests.last?.authorization, "Bearer controller-key")
+        let reply = transcriptReply(try XCTUnwrap(chat.transcript.last))
+        XCTAssertEqual(reply.markdown, OpenAIChatStub.completedMarkdown)
+        XCTAssertNil(reply.status)
+        assertFormatted(reply.markdown, blocks: [.heading(level: 1, text: "Done"),
+                                                 .paragraph("A *completed* reply with `code`.")])
+        win.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(win.frame.size, initialSize)
+        // ↑/↓ recall in the direct composer; a new chat keeps the history, as ACP does.
+        XCTAssertTrue(chat.recallPreviousPrompt())
+        XCTAssertEqual(chat.draft, "Hello provider")
+        XCTAssertTrue(chat.recallNextPrompt())
+        XCTAssertEqual(chat.draft, "")
+        controller.newChat()
+        XCTAssertTrue(chat.transcript.isEmpty)
+        XCTAssertTrue(chat.recallPreviousPrompt())
+        XCTAssertEqual(chat.draft, "Hello provider")
+        chat.draft = ""
+        XCTAssertEqual(controller.session.phase, .disconnected)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: promptLog.path))
+        controller.setMode(.configure)
+        XCTAssertFalse(controller.usesOpenAIChat)
+        XCTAssertNotEqual(controller.session.phase, .disconnected)
+        controller.setMode(.chat)
+        XCTAssertEqual(controller.session.phase, .disconnected)
+        controller.configure(ChattaSettings())
 
         // Chat mode: auto-connects and sends raw user message without setup prefix.
         controller.open(mode: .chat)
@@ -189,6 +237,9 @@ final class ChattaServiceTests: XCTestCase {
         runner.chattaDefaults.agent = "claude"
         runner.chattaDefaults.model = "sonnet"
         runner.chattaDefaults.effort = "low"
+        // The direct API provider is for the Chat window only: `chatta:` steps stay on ACP.
+        runner.chattaDefaults.chatProvider = .openAICompatible
+        runner.chattaDefaults.openAICompatible = .init(baseURL: "http://localhost:11434/v1", model: "llama")
         runner.chatta = { request, onChunk in
             capture.set(request)
             await onChunk("One ")

@@ -92,8 +92,11 @@ final class AppModel {
         presentsWindow: presentsWindows,
         openSettings: { [weak self] in self?.openSettingsFromLauncher(page: .chatta) },
         onAllowToolsPermanently: { [weak self] in self?.update { $0.chatta.allowTools = true } },
-        onTextScale: { [weak self] scale in self?.update { $0.chatta.textScale = scale } }
+        onTextScale: { [weak self] scale in self?.update { $0.chatta.textScale = scale } },
+        openAIChat: openAIChatSession
     )
+    /// The direct API chat of Chatta, with its credential store (tests inject theirs).
+    @ObservationIgnored private let openAIChatSession: OpenAIChatSession?
     /// Shows the Settings window; tests replace it so they never activate the app.
     @ObservationIgnored var settingsOpener: () -> Void = { SettingsOpener.open() }
     @ObservationIgnored var settingsPageOpener: (SettingsPage) -> Void = { SettingsOpener.open(page: $0) }
@@ -125,8 +128,9 @@ final class AppModel {
          clipbawd: ClipbawdHistory? = nil, theme: ThemeStore? = nil, windowManager: WindowManaging? = nil,
          scheduleService: (any ScheduleServing)? = nil, extendedKeys: (() -> ExtendedKeySource?)? = nil,
          openWindows: OpenWindowsSource? = nil, accessibilityCheck: (() -> Bool)? = nil,
-         layoutService: WindowLayoutService? = nil) {
+         layoutService: WindowLayoutService? = nil, openAIChat: OpenAIChatSession? = nil) {
         self.presentsWindows = presentsWindows
+        openAIChatSession = openAIChat
         // Tests (no windows) never read the keyboards or ask for Input Monitoring.
         makeExtendedKeys = extendedKeys ?? (presentsWindows ? { HIDKeyMonitor() } : { nil })
         self.windowManager = windowManager ?? WindowManager()
@@ -544,13 +548,94 @@ final class AppModel {
         var next = config
         change(&next)
         guard next != config else { return }
+        try? write(next)
+    }
+
+    /// Writes and applies `next`; on failure sets `configError` and throws an error with its text.
+    private func write(_ next: Config) throws {
         do {
             try store.write(next)
-            configError = nil
-            apply(next)
         } catch {
-            configError = "Cannot save \(store.displayPath): \(error.localizedDescription)"
+            let message = "Cannot save \(store.displayPath): \(error.localizedDescription)"
+            configError = message
+            throw ConfigSaveError(message: message)
         }
+        configError = nil
+        apply(next)
+    }
+
+    private struct ConfigSaveError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// Settings › Chatta › Save Connection: the connection and its API key change together.
+    /// - The key belongs to one endpoint (its normalized `completionsURL`). A new key replaces that
+    ///   endpoint's key; a blank key field keeps the key the endpoint already has.
+    /// - A move to another endpoint removes the old endpoint's key, so the new endpoint uses only its
+    ///   own key: the one typed here, the one saved for it before, or none.
+    /// - When writing the config, the key, or removing the old key fails, the previous connection and
+    ///   its key stay as they were, and so does a key the new endpoint already had.
+    @discardableResult
+    func saveOpenAIConnection(baseURL: String, model: String, apiKey: String) throws -> ChattaSettings.OpenAICompatible {
+        let endpoint = try OpenAIChatEndpoint(baseURL)
+        let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw OpenAIChatError.missingModel }
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !apiKey.isEmpty {
+            guard !key.isEmpty else { throw OpenAIChatError.invalidKey }
+            try OpenAIChatClient.validateKey(key)
+        }
+        let credentials = chatta.openAIChat.credentials
+        let previous = config.chatta.openAICompatible
+        let previousEndpoint = previous.flatMap { try? OpenAIChatEndpoint($0.baseURL) }
+        let movedFrom = previousEndpoint.flatMap { $0.completionsURL == endpoint.completionsURL ? nil : $0 }
+        let next = ChattaSettings.OpenAICompatible(baseURL: endpoint.baseURL.absoluteString, model: name)
+
+        // The key the endpoint has now, put back when a later step fails.
+        let replacedKey = key.isEmpty ? nil : try credentials.key(for: endpoint)
+        if !key.isEmpty { try credentials.setKey(key, for: endpoint) }
+        func restoreKey() {
+            guard !key.isEmpty else { return }
+            if let replacedKey {
+                try? credentials.setKey(replacedKey, for: endpoint)
+            } else {
+                try? credentials.removeKey(for: endpoint)
+            }
+        }
+
+        var saved = config
+        saved.chatta.openAICompatible = next
+        if saved != config {
+            do { try write(saved) } catch {
+                restoreKey()
+                throw error
+            }
+        }
+        if let movedFrom {
+            do { try credentials.removeKey(for: movedFrom) } catch {
+                var restored = config
+                restored.chatta.openAICompatible = previous
+                // If even that fails, the new connection keeps its new key and stays usable.
+                if (try? write(restored)) != nil { restoreKey() }
+                throw error
+            }
+        }
+        if !key.isEmpty { chatta.openAIChat.reset() }
+        return next
+    }
+
+    /// Settings › Chatta › Remove API Key of the saved connection.
+    func removeOpenAIKey() throws {
+        guard let connection = config.chatta.openAICompatible else { return }
+        try chatta.openAIChat.credentials.removeKey(for: OpenAIChatEndpoint(connection.baseURL))
+        chatta.openAIChat.reset()
+    }
+
+    /// Whether the saved connection has an API key.
+    func openAIConnectionHasKey() throws -> Bool {
+        guard let connection = config.chatta.openAICompatible else { return false }
+        return try chatta.openAIChat.credentials.key(for: OpenAIChatEndpoint(connection.baseURL)) != nil
     }
 
     /// A binding that writes the config on every change.

@@ -184,10 +184,9 @@ enum ChatMarkdownBlock: Equatable {
 
 /// Copies plain raw text (never RTF/HTML) to the macOS pasteboard.
 @MainActor enum PlainPasteboard {
-    static func copy(_ raw: String) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(raw, forType: .string)
+    static func copy(_ raw: String, to pasteboard: NSPasteboard = .general) {
+        pasteboard.clearContents()
+        pasteboard.setString(raw, forType: .string)
     }
 }
 
@@ -372,13 +371,183 @@ struct ChatMarkdownView: View, Equatable {
     }
 
     private func inlineText(_ text: String) -> Text {
+        Text(Self.inlineMarkdown(text))
+    }
+
+    /// Inline Markdown of one block (bold, italic, code, links); the raw text when it does not parse.
+    static func inlineMarkdown(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace,
             failurePolicy: .returnPartiallyParsedIfPossible
         )
-        if let rendered = try? AttributedString(markdown: text, options: options) {
-            return Text(rendered)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+/// How the user asked a chat reply for its Markdown source.
+enum ChatReplyCopyTrigger: CaseIterable {
+    case doubleClick
+    /// The hover button and the context-menu item.
+    case copyMarkdown
+}
+
+/// One assistant reply of a chat transcript, shared by every chat UI (ACP `AgentChatView` and app
+/// chats over other providers) so replies look and copy the same everywhere:
+/// - Markdown through `ChatMarkdownView` (headings, lists, tables, quotes, inline bold/italic/code,
+///   fenced code with its own Copy), at `.chatTextScale(_:)`, with text selection;
+/// - **double-click**, hover **Copy Markdown** and right-click **Copy Markdown** copy the exact
+///   `markdown` source as plain text (`.string` only, never RTF/HTML);
+/// - `status` (for example `"GENERATING · MODEL"`) shows the streaming line instead of the actions;
+/// - `onRegenerate` adds **Regenerate** to the hover row and the context menu (pass it only for the
+///   last reply, when the chat can regenerate);
+/// - `activity` is shown above the text (ACP tool and thought disclosure).
+/// An empty `markdown` shows "…" until the first text arrives.
+public struct ChatAssistantReply<Activity: View>: View {
+    private let markdown: String
+    private let status: String?
+    private let onRegenerate: (() -> Void)?
+    private let pasteboard: NSPasteboard
+    private let colors: ChatColors
+    private let activity: Activity
+    @Environment(\.chatTextScale) private var textScale
+    @State private var hovered = false
+    @State private var copiedSerial: Int?
+    @State private var copySerial = 0
+
+    public init(markdown: String, status: String? = nil, tokens: ThemeTokens, pasteboard: NSPasteboard = .general,
+                onRegenerate: (() -> Void)? = nil, @ViewBuilder activity: () -> Activity) {
+        self.init(markdown: markdown, status: status, colors: ChatColors(tokens: tokens), pasteboard: pasteboard,
+                  onRegenerate: onRegenerate, activity: activity)
+    }
+
+    init(markdown: String, status: String?, colors: ChatColors, pasteboard: NSPasteboard = .general,
+         onRegenerate: (() -> Void)?, @ViewBuilder activity: () -> Activity) {
+        self.markdown = markdown
+        self.status = status
+        self.colors = colors
+        self.pasteboard = pasteboard
+        self.onRegenerate = onRegenerate
+        self.activity = activity()
+    }
+
+    private func scaled(_ size: CGFloat) -> CGFloat { size * CGFloat(textScale) }
+
+    /// Every copy action of the reply (double-click, hover and context-menu Copy Markdown):
+    /// the exact Markdown source as plain text. Returns false when there is nothing to copy yet.
+    @discardableResult
+    func copy(_ trigger: ChatReplyCopyTrigger) -> Bool {
+        guard !markdown.isEmpty else { return false }
+        PlainPasteboard.copy(markdown, to: pasteboard)
+        copySerial += 1
+        let serial = copySerial
+        copiedSerial = serial
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.3))
+            if copiedSerial == serial { copiedSerial = nil }
         }
-        return Text(text)
+        return true
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            activity
+
+            if markdown.isEmpty {
+                Text("…")
+                    .font(.system(size: scaled(13.5)))
+                    .foregroundStyle(colors.muted)
+            } else {
+                ChatMarkdownView(
+                    rawMarkdown: markdown,
+                    ink: colors.ink,
+                    muted: colors.muted,
+                    accent: colors.accent,
+                    elevated: colors.elevated,
+                    line: colors.line,
+                    scale: CGFloat(textScale)
+                )
+                .equatable()
+            }
+
+            if let status {
+                StreamingStatusView(text: status, accent: colors.accent, ink: colors.ink, muted: colors.muted)
+                    .padding(.top, 2)
+            } else if copiedSerial != nil {
+                ChatCopiedPill(colors: colors, scale: CGFloat(textScale))
+            } else if hovered, !markdown.isEmpty {
+                HStack(spacing: 6) {
+                    ChatPillButton(title: "Copy Markdown", systemImage: "doc.on.doc", colors: colors,
+                                   scale: CGFloat(textScale)) { copy(.copyMarkdown) }
+                    if let onRegenerate {
+                        ChatPillButton(title: "Regenerate", systemImage: "arrow.clockwise", colors: colors,
+                                       scale: CGFloat(textScale), action: onRegenerate)
+                    }
+                }
+            }
+        }
+        .padding(.leading, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .onTapGesture(count: 2) { copy(.doubleClick) }
+        .contextMenu {
+            Button("Copy Markdown") { copy(.copyMarkdown) }
+            if let onRegenerate {
+                Button("Regenerate", action: onRegenerate)
+            }
+        }
+        .help("Double-click to copy raw Markdown")
+    }
+}
+
+extension ChatAssistantReply where Activity == EmptyView {
+    public init(markdown: String, status: String? = nil, tokens: ThemeTokens, pasteboard: NSPasteboard = .general,
+                onRegenerate: (() -> Void)? = nil) {
+        self.init(markdown: markdown, status: status, tokens: tokens, pasteboard: pasteboard,
+                  onRegenerate: onRegenerate) { EmptyView() }
+    }
+}
+
+/// The small capsule action under a chat message (Copy Markdown, Regenerate).
+struct ChatPillButton: View {
+    let title: String
+    let systemImage: String
+    let colors: ChatColors
+    let scale: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 9.5 * scale))
+                Text(title)
+                    .font(.system(size: 10.5 * scale, weight: .medium))
+            }
+            .foregroundStyle(colors.muted)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(colors.elevated, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The confirmation that replaces a message's actions for a moment after a copy.
+struct ChatCopiedPill: View {
+    let colors: ChatColors
+    let scale: CGFloat
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 9.5 * scale, weight: .semibold))
+            Text("Copied Markdown")
+                .font(.system(size: 10.5 * scale, weight: .medium))
+        }
+        .foregroundStyle(colors.accent)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(colors.accentSurface, in: Capsule())
     }
 }

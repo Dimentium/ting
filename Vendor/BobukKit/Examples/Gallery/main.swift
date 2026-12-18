@@ -165,6 +165,49 @@ import BobukUpdates
     print(output.path)
 }
 
+/// Assistant replies built with `ChatAssistantReply`: a finished Markdown reply and a streaming one.
+@MainActor func renderReply(preset: ThemePreset, dark: Bool, scale: Double = 1, output: URL) throws {
+    let tokens = ThemeTokens(colors: preset.colors(dark: dark))
+    let sample = """
+    ## Plan for the invoice rule
+
+    The rule matches **PDF invoices** from known senders and files them by month.
+
+    - Match the sender with **one** regular expression
+    - Keep the original name in `notes`
+    1. Read the date from the first page
+    2. Move the file to `Invoices/2026-12`
+
+    ```swift
+    let folder = "Invoices/\\(year)-\\(month)"
+    ```
+    """
+    let content = VStack(alignment: .leading, spacing: 18) {
+        ChatAssistantReply(markdown: sample, tokens: tokens, onRegenerate: {})
+        ChatAssistantReply(markdown: "Reading the **first page** of each invoice…", status: "GENERATING · DEMO MODEL",
+                           tokens: tokens)
+    }
+    .chatTextScale(scale)
+    .padding(20)
+    .frame(width: 460, alignment: .topLeading)
+    .background(tokens.panelColor)
+    let hosting = NSHostingView(rootView: content)
+    let size = hosting.fittingSize
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.contentView = hosting
+    hosting.setFrameSize(size)
+    hosting.layoutSubtreeIfNeeded()
+    guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw CocoaError(.fileWriteUnknown) }
+    hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+    guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+    try data.write(to: output)
+    window.close()
+    print(output.path)
+}
+
 @MainActor func renderAgentSettings(preset: ThemePreset, dark: Bool, output: URL) throws {
     let suite = UserDefaults(suiteName: "bobukkit-gallery-agent-settings-\(UUID().uuidString)")!
     let store = ThemeStore(defaults: suite, defaultAppearance: dark ? .dark : .light,
@@ -219,5 +262,8 @@ try MainActor.assumeIsolated {
         try renderChat(preset: sage, dark: false, scale: 1.5, sendKey: .return,
                        output: output.appendingPathComponent("chat-light-150.png"))
         try renderAgentSettings(preset: sage, dark: false, output: output.appendingPathComponent("agent-settings-light.png"))
+        try renderReply(preset: sage, dark: false, output: output.appendingPathComponent("reply-light.png"))
+        try renderReply(preset: sage, dark: true, output: output.appendingPathComponent("reply-dark.png"))
+        try renderReply(preset: sage, dark: false, scale: 1.5, output: output.appendingPathComponent("reply-light-150.png"))
     }
 }

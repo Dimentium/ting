@@ -332,6 +332,25 @@ public struct MicroAppsSettings: Equatable, Sendable, Codable {
 ///        "effort": String or null, "idleTimeoutMinutes": Int (0 = never), "allowTools": Bool}.
 /// Every key is optional when decoding; a missing key takes the default below.
 public struct ChattaSettings: Equatable, Sendable, Codable {
+    public enum ChatProvider: String, Sendable, Codable {
+        case acp
+        case openAICompatible
+    }
+
+    public struct OpenAICompatible: Equatable, Sendable, Codable {
+        public var baseURL: String
+        public var model: String
+
+        public init(baseURL: String, model: String) {
+            self.baseURL = baseURL
+            self.model = model
+        }
+    }
+
+    /// Provider for the window's Chat mode. Configure Ting and micro-apps use ACP.
+    public var chatProvider: ChatProvider = .acp
+    public var openAICompatible: OpenAICompatible?
+
     /// Default inactivity minutes before closing an idle agent subprocess.
     public static let defaultIdleTimeoutMinutes = 15
     /// Allowed range of `idleTimeoutMinutes` (0 disables idle disconnect). Decoding clamps to it.
@@ -364,11 +383,15 @@ public struct ChattaSettings: Equatable, Sendable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case hotkey, agent, model, effort, idleTimeoutMinutes, allowTools, textScale, sendKey
+        case chatProvider, openAICompatible
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = ChattaSettings()
+        chatProvider = try container.decodeIfPresent(String.self, forKey: .chatProvider)
+            .flatMap(ChatProvider.init(rawValue:)) ?? defaults.chatProvider
+        openAICompatible = try container.decodeIfPresent(OpenAICompatible.self, forKey: .openAICompatible)
         hotkey = try container.decodeIfPresent(Hotkey.self, forKey: .hotkey)
         let rawAgent = try container.decodeIfPresent(String.self, forKey: .agent)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -402,6 +425,8 @@ public struct ChattaSettings: Equatable, Sendable, Codable {
         try container.encode(allowTools, forKey: .allowTools)
         try container.encode(textScale, forKey: .textScale)
         try container.encode(sendKey, forKey: .sendKey)
+        if chatProvider != .acp { try container.encode(chatProvider, forKey: .chatProvider) }
+        try container.encodeIfPresent(openAICompatible, forKey: .openAICompatible)
     }
 }
 

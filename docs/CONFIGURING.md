@@ -137,7 +137,7 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   `openTarget` is `ting` (open the event in My Schedule) or `calendar` (open it in
   Calendar; a repeating event opens its series). `openShortcut` and `joinShortcut` are distinct local Selecta shortcuts: Return or Enter, or a key with ⌘ or ⌃, since Selecta reads other keys as binding keys; anything else falls back to the default. `hotkey` is a global hotkey that opens My Schedule, and a second press closes it),
   `chatta` (`{"hotkey": null, "agent": null, "model": null, "effort": null, "idleTimeoutMinutes": 15, "allowTools": false, "textScale": 1, "sendKey": "commandReturn"}`;
-  `hotkey` opens the Chatta agent chat window; `agent` picks a built-in ACP preset id
+  `hotkey` opens the Chatta window; `agent` picks a built-in ACP preset id
   (`antigravity`, `codex`, `claude`, `pi`, `kimi`, `gemini`, `opencode`, or `null` to auto-detect);
   `model` and `effort` (`low`, `medium`, `high`, `xhigh`, `max`) set optional defaults shared by the
   Chatta window and `chatta:` micro-app steps; `idleTimeoutMinutes` (0–240, 0 disables) stops an idle
@@ -146,7 +146,19 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   prompting once on the first tool call when off to allow always, for this session, or decline;
   `textScale` (0.8–2.0) sizes the chat text, headings, code and message field, and ⌘+, ⌘− and ⌘0 in
   the Chatta window change and save it; `sendKey` is `commandReturn` (⌘↩ sends, ↩ adds a line) or
-  `return` (↩ sends, ⇧↩ or ⌥↩ adds a line, an input method's ↩ still confirms its text)),
+  `return` (↩ sends, ⇧↩ or ⌥↩ adds a line, an input method's ↩ still confirms its text).
+  To chat directly with a model, choose **OpenAI-compatible API** under **Settings › Chatta › Chat
+  provider**. Enter the base URL including the version path (for example
+  `http://localhost:11434/v1` for Ollama), the model ID, and the API key if the endpoint
+  requires one, then click **Save Connection**. This Mac, private and link-local network
+  addresses (`10.x`, `172.16–31.x`, `192.168.x`, `169.254.x`, `fc00::/7`, `fe80::/10`) and
+  Bonjour names such as `http://studio.local:11434/v1` can use HTTP; every other host needs
+  HTTPS, and redirects are not followed. The key is stored in macOS Keychain for that endpoint
+  only: saving another endpoint removes the old key, and a blank key field keeps the key the
+  endpoint already has. The JSON settings are `"chatProvider": "openAICompatible"` and
+  `"openAICompatible": {"baseURL": "http://localhost:11434/v1", "model": "your-model-id"}`.
+  This provider sends the text conversation to the configured endpoint using Chat Completions.
+  Configure Ting and `chatta:` micro-app steps use ACP),
   `emojja` (`{"hotkey": null, "skinTone": "none"}`; `hotkey` opens Emojja, the emoji and symbols
   picker (both are in **Settings › Emojja**); `skinTone` is `none`, `light`, `medium-light`, `medium`, `medium-dark` or `dark` and applies
   to emoji that have skin tones),

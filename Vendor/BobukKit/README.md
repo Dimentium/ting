@@ -52,6 +52,7 @@ recipes, exact API signatures, and known macOS/Swift 6 pitfalls — also vendore
 | Most-recent-first history | `RecentList` | BobukCore |
 | Run a program with time limit, output cap and cancel | `ChildProcess.run` | BobukCore |
 | Embed a full ACP agent chat (presets, settings picker, window controller, preferences, Markdown, attachments, headless `ask`) | `ACPAgentPreset`, `ACPAttachment`, `ACPClient`, `AgentChatSession`, `AgentChatView`, `AgentSettingsSection`, `AgentSettingsWindowController`, `AgentChatWindowController`, `AgentChatPreferences`, `.chatTextScale(_:)`, `.chatSendKey(_:)` | BobukCore / BobukUI |
+| Show an assistant reply in any chat (ACP or a direct API): Markdown, double-click / Copy Markdown of the raw source, streaming status, Regenerate; `↑`/`↓` prompt recall | `ChatAssistantReply`, `ChatPromptHistory`, `.chatTextScale(_:)` | BobukUI |
 | App ↔ command-line companion IPC | `MessagePortServer`, `MessagePortClient` (`sendTimeout`, `waitForServer(keepWaiting:)`) | BobukCore |
 | The real `.app`, version, resource bundles without `Bundle.module` (also under `swift test`) | `AppBundle` | BobukCore |
 | Logging | `BobukLog.logger("category")` | BobukCore |

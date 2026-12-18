@@ -49,21 +49,25 @@ struct ChattaView: View {
         VStack(spacing: 0) {
             modeBar(tokens: tokens)
             Divider()
-            AgentChatView(
-                session: controller.session,
-                agent: controller.selectedAgent.name,
-                intro: intro,
-                emptyTitle: emptyTitle,
-                placeholder: controller.mode == .configure ? "Describe a Ting change or micro-app…" : "Message…",
-                starters: starters,
-                sandboxed: $controller.sandboxed,
-                agents: ACPAgentPreset.all,
-                selectedAgent: $controller.selectedAgent,
-                workingDirectory: controller.mode == .configure ? controller.configDirectory : nil,
-                tokens: tokens
-            )
-            .chatTextScale(controller.textScale)
-            .chatSendKey(controller.sendKey)
+            if controller.usesOpenAIChat {
+                OpenAIChatView(controller: controller, chat: controller.openAIChat, tokens: tokens, onSettings: onSettings)
+            } else {
+                AgentChatView(
+                    session: controller.session,
+                    agent: controller.selectedAgent.name,
+                    intro: intro,
+                    emptyTitle: emptyTitle,
+                    placeholder: controller.mode == .configure ? "Describe a Ting change or micro-app…" : "Message…",
+                    starters: starters,
+                    sandboxed: $controller.sandboxed,
+                    agents: ACPAgentPreset.all,
+                    selectedAgent: $controller.selectedAgent,
+                    workingDirectory: controller.mode == .configure ? controller.configDirectory : nil,
+                    tokens: tokens
+                )
+                .chatTextScale(controller.textScale)
+                .chatSendKey(controller.sendKey)
+            }
             Divider()
             ShortcutFooter(
                 [.init(controller.sendKey.label, "send"), .init("esc", "stop"), .init("↑", "history"), .init("⌘N", "new chat")],
@@ -150,6 +154,10 @@ struct ChattaView: View {
 
             if controller.mode == .configure {
                 Text("Config workspace")
+                    .font(.system(size: 11))
+                    .foregroundStyle(tokens.mutedColor)
+            } else if controller.usesOpenAIChat {
+                Text("OpenAI-compatible API")
                     .font(.system(size: 11))
                     .foregroundStyle(tokens.mutedColor)
             } else {
