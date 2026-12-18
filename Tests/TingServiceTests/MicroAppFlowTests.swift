@@ -67,6 +67,18 @@ final class MicroAppFlowTests: XCTestCase {
         XCTAssertFalse(flow.isOpen)
     }
 
+    func testApprovalAndRevocationAreSharedWithWidga() throws {
+        let url = directory.appendingPathComponent("approvals.json")
+        let store = MicroAppApprovalStore(url: url)
+        try MicroAppApprovalFile.merge(at: url, grants: ["sample": "abc"])
+        try store.approve(id: "other", hash: "def")
+        XCTAssertTrue(store.isApproved(id: "sample", hash: "abc"))
+        try MicroAppApprovalFile.revoke(at: url, id: "sample")
+        store.load()
+        XCTAssertFalse(store.isApproved(id: "sample", hash: "abc"))
+        XCTAssertTrue(store.isApproved(id: "other", hash: "def"))
+    }
+
     func testApprovalFileIsNextToTheConfigNotInTheFolderOrConfig() {
         let store = MicroAppStore(configURL: configURL, environment: environment)
         let url = MicroAppApprovalStore.defaultURL(environment: environment)

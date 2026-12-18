@@ -156,6 +156,7 @@ final class MicroAppFlowController: NSObject {
     private let linkNotice: MicroAppLinkNoticeStore
     /// Follows a link of a result: opens it, or shows it in Finder.
     private let linkOpener: @MainActor (URL) -> Void
+    var onApprovalSaved: ((MicroAppApprovals) -> Void)?
     /// Read only after approval, once per run, never into persisted parameter values.
     var clipboardSnapshot: (() -> [String?]?)?
     private var runner: MicroAppRunner
@@ -297,6 +298,7 @@ final class MicroAppFlowController: NSObject {
         guard case .approval(let app, _) = session.state else { return }
         do {
             try approvals.approve(id: app.id, hash: pendingHash)
+            onApprovalSaved?(approvals.approvals)
         } catch {
             onToast?("Cannot save the approval: \(error.localizedDescription)", .error)
         }

@@ -2,12 +2,10 @@
 // `micro-errors.log` next to the config file on each load.
 import Foundation
 import TingCore
+import TingRuntime
 
 @MainActor
 final class MicroAppStore {
-    /// Larger files are reported, not read.
-    nonisolated static let maxFileSize = MicroAppChecker.maxFileSize
-
     let folderURL: URL
     let logURL: URL
     /// Maximum allowed `timeout` when checking micro-app files (`Config.microApps.maxTimeout`).
@@ -57,7 +55,16 @@ final class MicroAppStore {
     func load() -> MicroAppCatalog {
         onLoad?()
         let libraries = MicroAppLibraries.read(folder: librariesURL)
-        catalog = MicroAppCatalog.build(hashed: readFiles(libraries: libraries))
+        do {
+            let files = try MicroAppFiles.readFiles(in: folderURL, libraries: libraries, maxTimeLimit: maxTimeLimit)
+            catalog = MicroAppCatalog.build(hashed: files)
+        } catch CocoaError.fileReadNoSuchFile {
+            catalog = MicroAppCatalog()
+        } catch {
+            catalog = MicroAppCatalog()
+            catalog.folderIssue = MicroAppIssue(file: displayPath, line: 1,
+                message: "Cannot read micro-app folder \(displayPath): \(error.localizedDescription)")
+        }
         catalog.libraryIssues = MicroAppCatalog.checkLibraries(libraries, maxTimeLimit: maxTimeLimit)
         writeLog()
         return catalog
@@ -68,7 +75,8 @@ final class MicroAppStore {
     func installFromGallery(_ data: Data, listing: MicroAppGallery.Listing) throws {
         try listing.validate(data, maxTimeLimit: maxTimeLimit)
         try SafeFile.prepareDirectory(folderURL)
-        let existing = readFiles(libraries: MicroAppLibraries.read(folder: librariesURL))
+        let existing = try MicroAppFiles.readFiles(in: folderURL, libraries: .read(folder: librariesURL),
+                                                   maxTimeLimit: maxTimeLimit)
         guard !existing.contains(where: { file, result, _ in
             if file == listing.fileName { return true }
             switch result {
@@ -106,34 +114,6 @@ final class MicroAppStore {
 
     // MARK: Private
 
-    private func readFiles(libraries: MicroAppLibraries) -> [(file: String, result: Result<MicroApp, MicroAppFailure>, hash: String)] {
-        let manager = FileManager.default
-        guard let names = try? manager.contentsOfDirectory(atPath: folderURL.path) else { return [] }
-        return names.filter(Self.isMicroAppFile).compactMap { name in
-            let url = folderURL.appendingPathComponent(name)
-            var isDirectory: ObjCBool = false
-            guard manager.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
-            func failure(_ message: String, hash: String = "") -> (String, Result<MicroApp, MicroAppFailure>, String) {
-                (name, .failure(MicroAppFailure(issues: [MicroAppIssue(file: name, line: 1, message: message)])), hash)
-            }
-            let size = (try? manager.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-            if size > Self.maxFileSize { return failure(MicroAppChecker.tooLargeMessage) }
-            do {
-                let data = try Data(contentsOf: url)
-                // The hash is of exactly the bytes that were checked, so an approval covers what runs.
-                let hash = MicroAppApprovals.hash(data)
-                guard let text = String(data: data, encoding: .utf8) else { return failure(MicroAppChecker.notUTF8Message, hash: hash) }
-                return (name, MicroAppChecker.check(text, fileName: name, libraries: libraries, maxTimeLimit: maxTimeLimit), hash)
-            } catch {
-                return failure("cannot read the file: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    nonisolated static func isMicroAppFile(_ name: String) -> Bool {
-        !name.hasPrefix(".") && name.hasSuffix("." + MicroAppChecker.fileExtension)
-    }
-
     /// Written again on each load; empty when all files are good. Skipped when the config
     /// directory does not exist. An unchanged log is left alone: writing it would wake the
     /// directory watch and load again in a loop.
@@ -154,12 +134,12 @@ final class MicroAppStore {
         var paths = [folderURL.deletingLastPathComponent().path, folderURL.path]
         // Each file, for in-place saves that do not touch the folder.
         if let names = try? FileManager.default.contentsOfDirectory(atPath: folderURL.path) {
-            paths += names.filter(Self.isMicroAppFile).map { folderURL.appendingPathComponent($0).path }
+            paths += names.filter(MicroAppFiles.isMicroAppFile).map { folderURL.appendingPathComponent($0).path }
         }
         // The libraries folder and its files: a change of a library changes the micro-apps that use it.
         paths.append(librariesURL.path)
         if let names = try? FileManager.default.contentsOfDirectory(atPath: librariesURL.path) {
-            paths += names.filter(Self.isMicroAppFile).map { librariesURL.appendingPathComponent($0).path }
+            paths += names.filter(MicroAppFiles.isMicroAppFile).map { librariesURL.appendingPathComponent($0).path }
         }
         sources = paths.compactMap(makeSource)
     }

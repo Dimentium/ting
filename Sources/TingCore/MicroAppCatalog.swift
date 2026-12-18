@@ -45,6 +45,7 @@ public struct MicroAppCatalog: Equatable, Sendable {
     /// Sorted by file name.
     public private(set) var entries: [MicroAppEntry]
     /// The problems of the library files (`libs/*.yaml`), by file and line.
+    public var folderIssue: MicroAppIssue?
     public var libraryIssues: [MicroAppIssue] = []
     /// `microIcons` of the config: micro-app id → icon text. See `icon(_:)`.
     public var iconOverrides: [String: String] = [:]
@@ -57,7 +58,7 @@ public struct MicroAppCatalog: Equatable, Sendable {
     /// The working micro-apps, in file-name order.
     public var apps: [MicroApp] { entries.compactMap(\.app) }
     /// Every problem, by file name, then by line; the library files after the micro-apps.
-    public var issues: [MicroAppIssue] { entries.flatMap(\.issues) + libraryIssues }
+    public var issues: [MicroAppIssue] { entries.flatMap(\.issues) + libraryIssues + [folderIssue].compactMap { $0 } }
     public var brokenFiles: [String] { entries.filter(\.isBroken).map(\.file) }
 
     /// Checks every file and applies the id rules: when two working files have the same id, the

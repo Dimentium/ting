@@ -3,6 +3,7 @@
 // config never approves a command.
 import Foundation
 import TingCore
+import TingRuntime
 
 @MainActor
 final class MicroAppApprovalStore {
@@ -34,7 +35,6 @@ final class MicroAppApprovalStore {
     /// Saves the approval. Throws when the file cannot be written; the approval then holds for this run only.
     func approve(id: String, hash: String) throws {
         approvals.approve(id: id, hash: hash)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try approvals.encoded().write(to: url, options: .atomic)
+        approvals = try MicroAppApprovalFile.merge(at: url, grants: [id: hash])
     }
 }
