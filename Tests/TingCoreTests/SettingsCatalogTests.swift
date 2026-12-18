@@ -5,7 +5,8 @@ import Testing
     @Test func searchesParametersNotJustPageNames() {
         #expect(SettingsCatalog.search("days").map(\.id) == ["storage"])
         #expect(SettingsCatalog.search("volume").map(\.id) == ["sound"])
-        #expect(SettingsCatalog.search("agent prompt").map(\.page) == [.microApps])
+        #expect(Set(SettingsCatalog.search("agent prompt").map(\.page)) == [.microApps, .widga])
+        #expect(SettingsCatalog.search("widga layout").map(\.id) == ["widga"])
         #expect(SettingsCatalog.search("clipboard limit").map(\.id) == ["storage"])
         #expect(SettingsCatalog.search("event duration percentage").map(\.id) == ["schedule-selecta"])
         #expect(SettingsCatalog.search("trueconf").map(\.id) == ["schedule-servers"])

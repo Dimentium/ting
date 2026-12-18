@@ -1,0 +1,9 @@
+format: ting.widga.layer/1
+widgets:
+  - id: status
+    relativeTo: visibleFrame:top
+    anchor: top
+    offset: [0, 8]
+    level: floating
+    gap: 5
+    content: [weather, clock, cpu, ram]

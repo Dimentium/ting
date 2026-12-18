@@ -1,0 +1,7 @@
+format: ting.widga.layer/1
+widgets:
+  - id: mail
+    relativeTo: visibleFrame:top:right
+    anchor: top:right
+    content: [mail]
+    offset: [-12, 8]

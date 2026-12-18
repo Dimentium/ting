@@ -265,7 +265,7 @@ struct ItemIcon: View {
                 Image(systemName: panel.symbol).resizable().foregroundStyle(.secondary)
             case .window:
                 Image(systemName: "rectangle.inset.filled").resizable().foregroundStyle(.secondary)
-            case .layout:
+            case .layout, .widget:
                 Image(systemName: "rectangle.3.group").resizable().foregroundStyle(.secondary)
             case .unsupported:
                 Image(systemName: "exclamationmark.triangle").resizable().foregroundStyle(.secondary)

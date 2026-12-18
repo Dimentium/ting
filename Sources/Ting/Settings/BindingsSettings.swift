@@ -65,6 +65,12 @@ struct BindingsSettings: View {
                     Button("Poppa") { add(.open("", "Confetti", .poppa)) }
                     Button("Switch Window") { add(.open("", "Switch Window", .windows)) }
                     Button("launcha") { add(.open("", "Search", .launcha)) }
+                    Menu("Toggle Widget") {
+                        Button("All widgets") { add(.widget("", "All widgets", WidgaSettings.allWidgets)) }
+                        ForEach(model.widgaCatalog?.layout?.widgets ?? [], id: \.id) { widget in
+                            Button(widget.id) { add(.widget("", widget.id, widget.id)) }
+                        }
+                    }
                     Menu("Window") {
                         ForEach(WindowCommand.allCases) { command in
                             Button(command.title) { add(.window("", command.title, command)) }
@@ -211,6 +217,16 @@ struct BindingsSettings: View {
             .labelsHidden()
             .controlSize(.small)
             .accessibilityLabel("Window command for \(row.item.label)")
+        case .widget(let id):
+            let ids = (model.widgaCatalog?.layout?.widgets ?? []).map(\.id)
+            Picker("Toggle widget", selection: targetBinding(row)) {
+                Text("All widgets").tag(WidgaSettings.allWidgets)
+                if id != WidgaSettings.allWidgets && !ids.contains(id) { Text(id).tag(id) }
+                ForEach(ids, id: \.self) { Text($0).tag($0) }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .accessibilityLabel("Toggle widget for \(row.item.label)")
         case .layout(let name):
             layoutPicker(row, name: name)
         case .unsupported(let field, let value):
@@ -283,6 +299,7 @@ struct BindingsSettings: View {
         case .open(let panel): panel.rawValue
         case .window(let command): command.title
         case .layout(let name): name
+        case .widget(let id): id
         case .unsupported(_, let value): value
         }
     }
@@ -301,6 +318,7 @@ struct BindingsSettings: View {
                         case .app: item.action = .app(text)
                         case .url: item.action = .url(text)
                         case .micro: item.action = .micro(text)
+                        case .widget: item.action = .widget(text)
                         }
                     }
                 })

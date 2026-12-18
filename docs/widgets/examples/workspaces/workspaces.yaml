@@ -1,0 +1,40 @@
+format: ting.widga.block/1
+id: workspaces
+description: Workspace strip with a fixed set of workspaces
+source:
+  micro: workspace-sample
+  decode: json
+view:
+  layout: horizontal
+  gap: 3
+  children:
+    - text: "1"
+      style: workspace
+      rules:
+        - when:
+            focused: "1"
+          style: active
+    - text: "2"
+      style: workspace
+      rules:
+        - when:
+            focused: "2"
+          style: active
+    - text: "3"
+      style: workspace
+      rules:
+        - when:
+            focused: "3"
+          style: active
+    - text: "4"
+      style: workspace
+      rules:
+        - when:
+            focused: "4"
+          style: active
+    - text: "5"
+      style: workspace
+      rules:
+        - when:
+            focused: "5"
+          style: active

@@ -1,0 +1,17 @@
+format: ting.widga.block/1
+id: mail
+description: Mail Dock badge
+source:
+  system: badges
+  bundleID: com.apple.mail
+view:
+  layout: horizontal
+  gap: 6
+  style: badge
+  rules:
+    - when:
+        hasBadge: false
+      style: hidden
+  children:
+    - icon: envelope.fill
+    - text: "{label}"

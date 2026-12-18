@@ -1,9 +1,10 @@
 # Configuring Ting with a coding agent
 
 This document tells a coding agent such as Claude Code, Codex or pi how to
-change Ting for a person: key bindings, settings and micro-apps. It ships inside
+change bindings, settings, micro-apps and Widga widgets. It ships inside
 the app as `Ting.app/Contents/Resources/CONFIGURING.md`; the micro-app format is
-in `FORMAT.md` next to it.
+in `FORMAT.md` next to it. Read the adjacent `WIDGETS.md` for Widga changes,
+including changes to a micro-app used by a block.
 
 The person asks in plain words, for example:
 
@@ -13,23 +14,61 @@ The person asks in plain words, for example:
 
 > Open Ghostty with Leader `space`.
 
+## Active profile
+
+Use the paths and commands supplied by the running Ting installation. The
+table below shows defaults. Inspect the active folders and existing references
+before editing. An explicit `TING_CONFIG` selects isolated folders even if it
+points at the usual config.json. Never set it just because you know that path.
+If paths disagree, resolve the discrepancy before writing files. Preserve
+unrelated IDs, comments, switches, error settings and layout entries.
+
+Before implementing a data source, tell the user how it will update, what
+dependencies and permissions it needs and whether a process stays running.
+Continue unless the user needs to decide between meaningful alternatives.
+
 ## Files
 
 | What | Where |
 |---|---|
 | Settings and bindings | `~/.config/ting/config.json` |
+| Widgets | `~/.config/ting/widgets/*.yaml` |
 | Micro-apps | `~/.config/ting/micro/*.yaml` |
 | Libraries of micro-apps | `~/.config/ting/micro/libs/*.yaml` |
 | Problems of micro-app files | `~/.config/ting/micro-errors.log` |
 | Console tool | `/Applications/Ting.app/Contents/MacOS/ting-micro` |
+| Widga checker | `/Applications/Ting.app/Contents/MacOS/ting-widgets` |
+| Widga guide | `/Applications/Ting.app/Contents/Resources/WIDGETS.md` |
 | Micro-app format | `/Applications/Ting.app/Contents/Resources/FORMAT.md` |
 
 With `TING_CONFIG=/path/x.json` set, the config is that file, the micro-apps are
-in `/path/x.json.micro/` and the log is `/path/x.json.micro-errors.log`.
+in `/path/x.json.micro/`, widgets are in `/path/x.json.widgets/` and the log is `/path/x.json.micro-errors.log`.
 
 Ting reloads `config.json` and the micro-apps folder by itself when they change;
 nothing needs a restart. **Never** write the approvals and remembered values in
 `~/Library/Application Support/Ting/`, and never change `Ting.app`.
+
+## Required final checks
+
+Use the commands from the prompt with the active profile. Replace placeholders
+with quoted paths. Check new micro-apps in a temporary directory first, install
+them in the active micro-app folder, then repeat the checks on installed files.
+
+| Changed files | Run every applicable check |
+|---|---|
+| Configuration or bindings | `ting-micro check-config` |
+| Micro-app | `ting-micro check --libs "$MICRO_DIR/libs" "$FILE"` |
+| Widga block, layout, styles or a micro-app used by Widga | `ting-widgets check --folder "$WIDGET_DIR" --micro-dir "$MICRO_DIR" --max-timeout "$LIMIT"` |
+
+Use the profile's `microApps.maxTimeout` or omit the option for the default.
+Omit `--micro-dir` only for an absent folder with exclusively built-in sources.
+Never combine catalogs or substitute a staging folder for the final check.
+If a referenced micro-app is missing, verify its ID and installed location.
+
+Require exit code zero and verify requested placements in the actual layout.
+Report any failures, missing tools or outstanding user actions. Static checks
+do not establish approval, live data quality or update latency. Leave execution
+and approval to the user.
 
 ## `config.json`
 
@@ -61,8 +100,9 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   including schemes such as `raycast://`), `micro` (a micro-app id), `open`
   (a Ting window: `"launcha"`, `"clipbawd"`, `"schedule"`, `"chatta"`, `"emojja"` or `"windows"`,
   [Switch Window](#switch-window), or `"poppa"`, which fires [confetti](#poppa); an older Ting keeps a window it does not know and does not run it), `window`
-  (a focused-window command such as `"left-half"`, see [Window management](#window-management)) or `layout`
-  (the name of a saved window layout, see [Window layouts](#window-layouts)).
+  (a focused-window command such as `"left-half"`, see [Window management](#window-management)), `layout`
+  (the name of a saved window layout, see [Window layouts](#window-layouts)) or `widget`
+  (a widget ID or `widga` for all widgets).
 - `key`: any key except Esc, Delete, Forward Delete and the arrows, which move
   through the menu: a lower-case Latin letter or digit, a sign of the Latin layout
   (`-`, `=`, `[`, `]`, `;`, `'`, `,`, `.`, `/`, `\`, `` ` ``), `space`, `return`, `tab`,
@@ -290,7 +330,34 @@ query) is open and are never stored.
 Settings has a sidebar and search across all categories. Leader and launcha controls are in **Keys & Launch**,
 window gaps, direct window hotkeys and the Switch Window hotkey in **Windows**, EventKit access and calendar selection in **My Schedule**,
 permissions and micro-app diagnostics in **Micro-apps**, file/import/export actions in **Advanced**.
-The menu's **Tools** submenu holds config, reload and Copy Agent Prompt; **Ting** holds About and updates.
+The **Tools** submenu holds config, reload and Copy Agent Prompt.
+**Ting** holds About and updates.
+
+Use **Settings → Widga** to enable widgets, inspect block status and edit
+the layout. Define widgets in `layout.yaml` and shared presets in the optional
+`styles.yaml`. Review or revoke programs in **Settings → Micro-apps**.
+Approvals cover code and libraries across interactive and background runs.
+Changing the interval or execution mode preserves approval.
+Clock and Dock badge widgets need no micro-app. Dock badges require macOS
+Accessibility access. See the [Widga guide](widgets/WIDGETS.md).
+
+In **Settings → Bindings**, choose **Toggle Widget** to add a Selecta binding.
+For example, these two items toggle one widget tree and all widgets respectively.
+
+```json
+[
+  { "key": "c", "label": "Calendar", "widget": "calendar" },
+  { "key": "w", "label": "All widgets", "widget": "widga" }
+]
+```
+
+Hiding a widget keeps its sources running. Toggling all widgets preserves
+individual choices. Visibility resets when Ting quits. Disabled widgets stay off.
+For periodic background checks, see **Background checks and a dashboard on
+demand** in `WIDGETS.md`. Explain which sources remain active while hidden.
+For a command, Python or Swift program that prints a result and exits, use
+`interval` for periodic runs or omit it for a single run per subscription.
+Reserve `mode: stream` for programs that keep running and emit snapshots.
 
 With **Show Now and Next in Selecta** enabled, an upcoming event appears 15 minutes
 before it starts. **Keep current event visible for** sets how long it stays after it
@@ -703,8 +770,8 @@ The person can start an agent with this text and add the task at the end:
 
 ```text
 Change my Ting setup. Read /Applications/Ting.app/Contents/Resources/CONFIGURING.md
-and follow it; for micro-apps it points to FORMAT.md. Check every file with
-ting-micro before you finish. Never put API keys into files and never touch
+and follow its active profile and final check instructions. Read FORMAT.md
+for micro-apps and WIDGETS.md for Widga. Use ting-widgets check for Widga. Never put API keys into files and never touch
 ~/Library/Application Support/Ting/.
 
 My task:

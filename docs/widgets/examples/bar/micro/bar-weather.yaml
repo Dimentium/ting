@@ -1,0 +1,7 @@
+format: ting.microapp/2
+id: bar-weather
+description: Current temperature for Prague from Open-Meteo
+hidden: true
+input: none
+steps:
+  - url: "https://api.open-meteo.com/v1/forecast?latitude=50.08&longitude=14.44&current=temperature_2m"

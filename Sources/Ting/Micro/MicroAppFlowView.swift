@@ -258,15 +258,16 @@ private struct FooterHintButton: View {
     }
 }
 
-private struct ApprovalBody: View {
+struct ApprovalBody: View {
     let app: MicroApp
     let file: String
     let onApprove: () -> Void
+    var onCancel: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Run this micro-app?").font(.system(size: 15, weight: .semibold))
-            Text("This file is new or changed. Ting runs its command with your full rights. Approve it only if you trust every line.")
+            Text(onCancel == nil ? "Run this micro-app?" : "Approve this micro-app?").font(.system(size: 15, weight: .semibold))
+            Text("This micro-app can run with your full rights. Enabled Widga widgets can run it once, repeatedly or continuously in the background, even while hidden. Approve only code you trust.")
                 .font(.system(size: 12)).foregroundStyle(Color.tingMuted)
                 .fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
@@ -309,7 +310,10 @@ private struct ApprovalBody: View {
                 .background(Color.tingInk.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
             HStack {
                 Spacer()
-                Button("Approve and Run", action: onApprove)
+                if let onCancel {
+                    Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
+                }
+                Button(onCancel == nil ? "Approve and Run" : "Approve", action: onApprove)
                     .keyboardShortcut(.return, modifiers: .command)
                     .controlSize(.small)
             }

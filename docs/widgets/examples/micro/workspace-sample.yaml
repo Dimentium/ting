@@ -1,0 +1,7 @@
+format: ting.microapp/2
+id: workspace-sample
+description: Return a sample workspace strip with the focused workspace in the middle.
+input: none
+steps:
+  - text: |
+      {"previous":"1","focused":"2","next":"3","name":"Code"}

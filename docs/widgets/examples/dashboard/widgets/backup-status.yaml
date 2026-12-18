@@ -1,0 +1,21 @@
+format: ting.widga.block/1
+id: backup-status
+description: Latest backup status
+source:
+  micro: job-status
+  interval: 5m
+  decode: json
+view:
+  text: "Backup {backup}"
+  width: 156
+  height: 28
+  rules:
+    - when:
+        backup: ok
+      style: success
+    - when:
+        backup: running
+      style: warning
+    - when:
+        backup: failed
+      style: critical

@@ -47,12 +47,61 @@ import Testing
         #expect(c.microApps.maxTimeout == 300)
         #expect(c.microApps.resultWidth == 580)
         #expect(c.microApps.resultTextSize == 13)
+        #expect(c.widga == WidgaSettings())
+        #expect(!c.widga.enabled)
         #expect(c.schedule == ScheduleSettings())
         #expect(c.schedule.calendars == nil)
         #expect(c.schedule.selectaPosition == .bottom)
         #expect(c.schedule.openTarget == .mySchedule)
         #expect(c.schedule.openShortcut == Hotkey(string: "cmd+return"))
         #expect(c.schedule.joinShortcut == Hotkey(string: "return"))
+    }
+
+    @Test func selectaWidgetActionsRoundTrip() throws {
+        let config = try decode(#"{"items":[{"key":"w","items":[{"key":"a","widget":"widga"},{"key":"c","widget":"clock"}]}]}"#)
+        #expect(config.items.first?.children?.map(\.action) == [.widget("widga"), .widget("clock")])
+        #expect(ConfigValidator.bindingIssues(in: config).isEmpty)
+        #expect(try ConfigCodec.decode(ConfigCodec.encode(config)) == config)
+        #expect(throws: ConfigError.self) { try decode(#"{"items":[{"key":"w","widget":"clock","open":"windows"}]}"#) }
+        for id in ["*", "center", "screen", ""] {
+            var invalid = config
+            invalid.items = [.widget("w", "", id)]
+            #expect(ConfigValidator.bindingIssues(in: invalid).map(\.kind) == [.invalidWidget])
+        }
+    }
+
+    @Test func widgaAndWindowSettingsRoundTripTogether() throws {
+        let config = try decode("""
+        {
+          "widga": {"enabled": true, "disabled": ["weather"]},
+          "windowSwitch": {"hotkey": "ctrl+option+1"},
+          "windowManagement": {"layouts": [{"name": "Work", "windows": []}]}
+        }
+        """)
+        #expect(config.widga.enabled)
+        #expect(config.windowSwitch.hotkey != nil)
+        #expect(config.windowManagement.layouts.first?.name == "Work")
+        #expect(try ConfigCodec.decode(ConfigCodec.encode(config)) == config)
+    }
+
+    @Test func widgaSettingsAreOptionalAndNormalizeDisabledIDs() throws {
+        #expect(try decode(#"{"widga":{}}"#).widga == WidgaSettings())
+        var config = try decode(#"{"quicklinks":[{"name":"Docs","link":"~/Documents"}],"widga":{"enabled":true,"disabled":["weather","clock","weather"],"suppressedFailures":["weather","weather"]}}"#)
+        #expect(config.quicklinks.first?.name == "Docs")
+        #expect(config.widga.enabled)
+        #expect(config.widga.disabled == ["clock", "weather"])
+        #expect(config.widga.isEnabled("job"))
+        #expect(!config.widga.isEnabled("clock"))
+        #expect(config.widga.suppressedFailures == ["weather"])
+        #expect(config.widga.isFailureSuppressed("weather"))
+        config.widga.setFailureSuppressed(false, for: "weather")
+        config.widga.setFailureSuppressed(true, for: "clock")
+        #expect(config.widga.suppressedFailures == ["clock"])
+        config.widga.setEnabled(true, for: "clock")
+        config.widga.setEnabled(false, for: "job")
+        #expect(config.widga.disabled == ["job", "weather"])
+        #expect(try ConfigCodec.decode(ConfigCodec.encode(config)) == config)
+        #expect(throws: ConfigError.self) { try decode(#"{"widga":{"enabled":"yes"}}"#) }
     }
     /// ⇧ with a key is a key of its own; "T" stays "t" (#73).
     @Test func shiftKeysAreDistinctBindings() throws {

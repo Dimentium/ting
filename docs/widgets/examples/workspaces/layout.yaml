@@ -1,0 +1,7 @@
+format: ting.widga.layer/1
+widgets:
+  - id: strip
+    relativeTo: visibleFrame:top
+    anchor: top
+    offset: [0, 8]
+    content: [workspaces]

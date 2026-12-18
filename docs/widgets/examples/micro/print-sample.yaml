@@ -1,0 +1,7 @@
+format: ting.microapp/2
+id: print-sample
+description: Return a sample print job without contacting a printer.
+input: none
+steps:
+  - text: |
+      {"printer":"Bambu P1S","file":"Desk tray","percent":68,"remaining":"42 min"}

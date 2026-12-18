@@ -1,0 +1,27 @@
+format: ting.widga.block/1
+id: workspaces
+description: Highlight a sample focused workspace
+source:
+  micro: workspace-sample
+  decode: json
+view:
+  layout: horizontal
+  padding: 6
+  gap: 10
+  radius: 10
+  fontWeight: semibold
+  background: "#232339"
+  foreground: "#ECEBFF"
+  children:
+    - icon: rectangle.3.group
+    - text: "{previous}"
+      opacity: 0.65
+    - text: "{focused}"
+      padding: 6
+      radius: 5
+      background: "#BDB0FF"
+      foreground: "#211D36"
+    - text: "{next}"
+      opacity: 0.65
+    - text: "{name}"
+      padding: 4

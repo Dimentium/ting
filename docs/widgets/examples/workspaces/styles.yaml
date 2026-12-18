@@ -1,0 +1,18 @@
+format: ting.widget.styles/1
+styles:
+  default:
+    background: "#202531"
+    foreground: "#AEBACF"
+    fontSize: 13
+    fontWeight: medium
+    radius: 9
+    padding: [4, 6]
+  workspace:
+    width: 24
+    height: 24
+    radius: 6
+  active:
+    background: "#394E62"
+    foreground: "#F2FCFF"
+    border: "#72E5D1"
+    borderWidth: 1.5

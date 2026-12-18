@@ -1,0 +1,9 @@
+format: ting.widget.styles/1
+styles:
+  badge:
+    height: 26
+    padding: [0, 9]
+    radius: 8
+    fontWeight: medium
+    foreground: "#E2ECFF"
+    background: "#243657"

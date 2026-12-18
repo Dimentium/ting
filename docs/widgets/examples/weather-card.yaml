@@ -1,0 +1,26 @@
+format: ting.widga.block/1
+id: weather-card
+description: Weather details on the desktop
+source:
+  micro: weather-sample
+  interval: 15m
+  decode: json
+size:
+  width: 240
+  height: auto
+view:
+  layout: vertical
+  padding: 16
+  gap: 8
+  radius: 12
+  background: "#202639"
+  foreground: "#F4F7FF"
+  children:
+    - text: "{city}"
+      fontSize: 14
+    - text: "{temperature}°"
+      fontSize: 36
+      fontWeight: bold
+    - text: "{description}"
+      opacity: 0.8
+    - text: "Humidity: {humidity}%"

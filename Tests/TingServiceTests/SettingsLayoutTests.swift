@@ -1,3 +1,4 @@
+import BobukTestSupport
 import AppKit
 import SwiftUI
 import XCTest
@@ -113,6 +114,141 @@ final class SettingsLayoutTests: XCTestCase {
 
     private func views<T: NSView>(of type: T.Type, in view: NSView) -> [T] {
         ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(of: type, in: $0) }
+    }
+
+    func testWidgaBlockUsageAndStatus() async throws {
+        let temp = try TemporaryDirectory()
+        defer { temp.remove() }
+        let config = try temp.file("config.json")
+        try Data("{}".utf8).write(to: config)
+        let model = AppModel(presentsWindows: false, store: ConfigStore(url: config))
+        let folder = model.widgaStore.folderURL
+        let micro = model.microStore.folderURL
+        for url in [folder, micro] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        try Data("format: ting.microapp/2\nid: sample\ndescription: Example\ninput: none\nsteps:\n  - command: echo test\n".utf8)
+            .write(to: micro.appendingPathComponent("sample.yaml"))
+        try Data("invalid: true".utf8).write(to: folder.appendingPathComponent("broken.yaml"))
+        for (id, source) in [("unused", "system: clock"), ("activity", "micro: sample\n  mode: stream"), ("clock", "system: clock"),
+                             ("mail", "system: badges\n  bundleID: com.apple.mail")] {
+            let text = id == "clock" ? "{time}" : (id == "mail" ? "Mail {label}" : "{value}")
+            try Data("""
+            format: ting.widga.block/1
+            id: \(id)
+            description: Test
+            source:
+              \(source)
+            view:
+              text: "\(text)"
+              background: "#243348"
+              foreground: "#C3E4F9"
+              padding: [3, 7]
+              radius: 6
+            """.utf8)
+                .write(to: folder.appendingPathComponent("\(id).yaml"))
+        }
+        try Data("format: ting.widga.layer/1\nwidgets:\n  - id: main\n    relativeTo: screen:top\n    anchor: top\n    gap: 5\n    content: [activity, clock, mail]\n  - id: linked\n    relativeTo: widget:main:right\n    anchor: left\n    content: [clock]\n".utf8)
+            .write(to: folder.appendingPathComponent("layout.yaml"))
+        model.reload()
+        XCTAssertNil(model.widgaCatalog)
+        model.update { $0.widga.enabled = true }
+        await model.widgaStore.pendingReload?.value
+        let entries = try XCTUnwrap(model.widgaCatalog?.entries)
+        let unused = try XCTUnwrap(entries.first { $0.id == "unused" })
+        let broken = try XCTUnwrap(entries.first { $0.file == "broken.yaml" })
+        XCTAssertEqual(WidgaRow(unused, model: model).status, .unplaced)
+        XCTAssertEqual(WidgaRow(broken, model: model).status, .invalid)
+        let stream = try XCTUnwrap(entries.first { $0.id == "activity" })
+        let clock = try XCTUnwrap(entries.first { $0.id == "clock" })
+        XCTAssertEqual(WidgaRow(clock, model: model).status, .waiting)
+        model.widgaStates = ["activity": .visible, "clock": .failed]
+        XCTAssertEqual(WidgaRow(stream, model: model).status, .approval)
+        XCTAssertNotNil(WidgaRow(stream, model: model).micro)
+        XCTAssertEqual(WidgaRow(clock, model: model).status, .failed)
+        model.setWidgetEnabled(false, id: "main")
+        XCTAssertEqual(clock.owners, ["main", "linked"])
+        XCTAssertEqual(stream.owners, ["main"])
+        XCTAssertEqual(WidgaRow(stream, model: model).status, .disabled)
+        model.setWidgetEnabled(true, id: "main")
+        model.widgaStates = ["clock": .visible]
+        XCTAssertEqual(WidgaRow(clock, model: model).status, .visible)
+        model.widgaStates["clock"] = .hidden
+        model.toggleWidget("linked")
+        XCTAssertEqual(WidgaRow(clock, model: model).status, .hidden)
+        model.toggleWidget("main")
+        XCTAssertEqual(WidgaRow(clock, model: model).status, .hiddenBySelecta)
+        model.widgaStates["clock"] = .retrying
+        XCTAssertEqual(WidgaRow(clock, model: model).status, .retrying)
+        let mail = try XCTUnwrap(entries.first { $0.id == "mail" })
+        model.widgaStates["mail"] = .hiddenByStyle
+        XCTAssertEqual(WidgaRow(mail, model: model).status, .hiddenByStyle)
+        model.widgaStates["mail"] = .accessibilityRequired
+        let denied = WidgaRow(mail, model: model)
+        XCTAssertEqual(denied.status, .accessibility)
+        XCTAssertFalse(denied.canRetry)
+        XCTAssertNil(denied.micro)
+        model.widgaStates["mail"] = .dockUnavailable
+        XCTAssertTrue(WidgaRow(mail, model: model).canRetry)
+        model.widgaStates["clock"] = .bindingFailed
+        let failed = WidgaRow(clock, model: model)
+        XCTAssertEqual(failed.status, .failed)
+        XCTAssertTrue(failed.detail.contains("template"))
+        XCTAssertFalse(failed.canRetry)
+        XCTAssertEqual(model.widgaCatalog?.entries.filter(\.isPlaced).count, 3)
+    }
+
+    func testMicroAppTypes() throws {
+        for (steps, title, labels) in [
+            ("  - swift: print(1)", "Swift", ["Swift"]),
+            ("  - python: print(1)", "Python", ["Python"]),
+            ("  - text: hello\n  - swift: print(1)", "Pipeline", ["Text", "Swift"])
+        ] {
+            let code = "format: ting.microapp/2\ndescription: Example\ninput: none\nsteps:\n" + steps
+            let app = try MicroAppChecker.check(code, fileName: "example.yaml").get()
+            let entry = MicroAppEntry(file: "example.yaml", app: app, issues: [])
+            XCTAssertEqual(entry.typeTitle, title)
+            XCTAssertEqual(entry.stepTypes, labels)
+        }
+        XCTAssertEqual(MicroAppEntry(file: "broken.yaml", app: nil, issues: []).typeTitle, "—")
+    }
+
+    func testHiddenMicroAppApprovalAndRevocation() throws {
+        let temp = try TemporaryDirectory()
+        defer { temp.remove() }
+        let config = try temp.file("config.json")
+        try Data("{}".utf8).write(to: config)
+        let model = AppModel(presentsWindows: false, store: ConfigStore(url: config))
+        let folder = model.microStore.folderURL
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = "widga-example-source"
+        let file = folder.appendingPathComponent("source.yaml")
+        let code = """
+        format: ting.microapp/2
+        id: \(id)
+        description: Example
+        hidden: true
+        input: none
+        steps:
+          - command: echo test
+        """
+        try Data(code.utf8).write(to: file)
+        model.reload()
+        let entry = try XCTUnwrap(model.microApps.first)
+        XCTAssertTrue(entry.isHidden)
+        XCTAssertEqual(entry.typeTitle, "Shell")
+        let grants = temp.url.appendingPathComponent("test-grants.json")
+        let revision = model.widgaRevision
+        model.setMicroAppApproval(entry, approved: true, at: grants)
+        XCTAssertEqual(model.widgaRevision, revision)
+        XCTAssertTrue(model.isMicroAppApproved(entry))
+        model.setMicroAppApproval(entry, approved: false, at: grants)
+        XCTAssertEqual(model.widgaRevision, revision)
+        XCTAssertFalse(model.isMicroAppApproved(entry))
+        try Data((code + "\n# edited").utf8).write(to: file)
+        model.reload()
+        model.setMicroAppApproval(entry, approved: true, at: grants)
+        XCTAssertFalse(MicroAppApprovalStore(url: grants).isApproved(id: id, hash: entry.contentHash))
     }
 
     func testExpandedRetentionAndPrivacyFitMinimumWindow() async throws {

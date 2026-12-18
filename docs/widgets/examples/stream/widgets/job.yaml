@@ -1,0 +1,13 @@
+format: ting.widga.block/1
+id: job
+description: Sample background job
+source:
+  micro: sample-job
+  mode: stream
+  decode: json
+view:
+  text: "{label}"
+  padding: 6
+  foreground: "#FFFFFF"
+  background: "#252935EB"
+  radius: 8

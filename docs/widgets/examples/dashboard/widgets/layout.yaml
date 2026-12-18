@@ -1,0 +1,8 @@
+format: ting.widga.layer/1
+widgets:
+  - id: jobs
+    relativeTo: visibleFrame:top
+    anchor: top
+    offset: [0, 8]
+    gap: 6
+    content: [backup-status, sync-status]

@@ -1,0 +1,7 @@
+format: ting.widga.layer/1
+widgets:
+  - id: job
+    relativeTo: visibleFrame:top:right
+    anchor: top:right
+    content: [job]
+    offset: [-12, 8]

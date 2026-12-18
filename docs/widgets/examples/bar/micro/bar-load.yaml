@@ -1,0 +1,56 @@
+format: ting.microapp/2
+id: bar-load
+description: Stream system CPU and estimated memory usage as percentages
+hidden: true
+input: none
+steps:
+  - swift: |
+      import Foundation
+
+      let host = mach_host_self()
+      func ticks() -> (busy: UInt32, idle: UInt32) {
+          var info = host_cpu_load_info()
+          let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size
+          var count = mach_msg_type_number_t(capacity)
+          let result = withUnsafeMutablePointer(to: &info) {
+              $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                  host_statistics(host, HOST_CPU_LOAD_INFO, $0, &count)
+              }
+          }
+          guard result == KERN_SUCCESS else { exit(1) }
+          let (user, system, idle, nice) = info.cpu_ticks
+          return (user &+ system &+ nice, idle)
+      }
+
+      func memoryPercent() -> Int {
+          var info = vm_statistics64()
+          let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size
+          var count = mach_msg_type_number_t(capacity)
+          let result = withUnsafeMutablePointer(to: &info) {
+              $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                  host_statistics64(host, HOST_VM_INFO64, $0, &count)
+              }
+          }
+          guard result == KERN_SUCCESS else { exit(1) }
+          let pages = Double(info.internal_page_count) - Double(info.purgeable_count)
+              + Double(info.wire_count) + Double(info.compressor_page_count)
+          let percent = 100 * pages * Double(getpagesize()) / Double(ProcessInfo.processInfo.physicalMemory)
+          return min(100, max(0, Int(percent.rounded())))
+      }
+
+      var previous = ticks()
+      var last = ""
+      Thread.sleep(forTimeInterval: 1)
+      while true {
+          let current = ticks()
+          let busy = Double(current.busy &- previous.busy)
+          let total = busy + Double(current.idle &- previous.idle)
+          previous = current
+          let cpu = Int((100 * busy / max(1, total)).rounded())
+          let record = "{\"cpu\":\(cpu),\"ram\":\(memoryPercent())}\n"
+          if record != last {
+              try FileHandle.standardOutput.write(contentsOf: Data(record.utf8))
+              last = record
+          }
+          Thread.sleep(forTimeInterval: 5)
+      }

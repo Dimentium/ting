@@ -1,0 +1,21 @@
+format: ting.widga.block/1
+id: sync-status
+description: Latest sync status
+source:
+  micro: job-status
+  interval: 5m
+  decode: json
+view:
+  text: "Sync {sync}"
+  width: 156
+  height: 28
+  rules:
+    - when:
+        sync: ok
+      style: success
+    - when:
+        sync: running
+      style: warning
+    - when:
+        sync: failed
+      style: critical

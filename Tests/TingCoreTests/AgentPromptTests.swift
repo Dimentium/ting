@@ -35,7 +35,8 @@ import Testing
     }
 
     @Test func withTheBundledDocumentThePartsComeInOrder() throws {
-        let text = AgentPrompt.text(formatDocument: document, link: link, microAppsFolder: folder, executable: executable)
+        let text = AgentPrompt.text(formatDocument: document, link: link, config: "/Users/someone/.config/ting/config.json", microAppsFolder: folder,
+                                    widgetsFolder: "/Users/someone/.config/ting/widgets", executable: executable)
         let micro = (executable as NSString).deletingLastPathComponent + "/ting-micro"
         let parts = [
             "guide `\(AgentPrompt.guide(forFormat: document))`",
@@ -43,12 +44,14 @@ import Testing
             "format document `\(document)`",
             "one file named `<id>.yaml`",
             "temporary folder",
-            "`'\(micro)' check --libs '\(folder)/libs' <file>`",
+            "`env -u TING_CONFIG '\(micro)' check --libs '\(folder)/libs' <file>`",
             "no problem",
             "micro-apps folder `\(folder)`",
             "mv <file> '\(folder)'/",
             "Change config.json only for the bindings and settings I ask for",
-            "`'\(micro)' check-config`",
+            "`env -u TING_CONFIG '\(micro)' check-config`",
+            "ting-widgets' check --folder",
+            "never a merged or substitute catalog",
             "Never put API keys into files",
         ]
         var position = text.startIndex
@@ -67,7 +70,8 @@ import Testing
     }
 
     @Test func withoutTheBundledDocumentOnlyTheLinkIsNamed() {
-        let text = AgentPrompt.text(formatDocument: nil, link: link, microAppsFolder: folder, executable: executable)
+        let text = AgentPrompt.text(formatDocument: nil, link: link, config: "/Users/someone/.config/ting/config.json", microAppsFolder: folder,
+                                    widgetsFolder: "/Users/someone/.config/ting/widgets", executable: executable)
         #expect(text.contains("format document \(link)."))
         #expect(text.contains("guide \(AgentPrompt.guideLink(forFormatLink: link)) and follow it"))
         #expect(!text.contains("FORMAT.md`"))
@@ -82,9 +86,10 @@ import Testing
         let spacedFolder = "/private/tmp/ting spec.json.micro"
         let spacedDocument = "/Users/some one/Apps/My Ting.app/Contents/Resources/FORMAT.md"
         let text = AgentPrompt.text(formatDocument: spacedDocument, link: link,
-                                    microAppsFolder: spacedFolder, executable: spaced)
+                                    config: "/private/tmp/ting spec.json", microAppsFolder: spacedFolder,
+                                    widgetsFolder: "/private/tmp/ting spec.json.widgets", executable: spaced)
         #expect(text.contains("`\(spacedDocument)`"))
-        #expect(text.contains("`'/Users/some one/Apps/My Ting.app/Contents/MacOS/ting-micro' check --libs '\(spacedFolder)/libs' <file>`"))
+        #expect(text.contains("`TING_CONFIG='/private/tmp/ting spec.json' '/Users/some one/Apps/My Ting.app/Contents/MacOS/ting-micro' check --libs '\(spacedFolder)/libs' <file>`"))
         #expect(text.contains("`mkdir -p '\(spacedFolder)' && mv <file> '\(spacedFolder)'/`"))
     }
 

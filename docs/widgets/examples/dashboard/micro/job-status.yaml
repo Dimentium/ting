@@ -1,0 +1,7 @@
+format: ting.microapp/2
+id: job-status
+description: Sample job states for a dashboard. No network or job execution.
+input: none
+steps:
+  - text: |
+      {"backup":"ok","sync":"running"}

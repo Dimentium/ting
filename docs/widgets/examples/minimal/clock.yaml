@@ -1,0 +1,7 @@
+format: ting.widga.block/1
+id: clock
+description: Local time
+source:
+  system: clock
+view:
+  text: "{time}"

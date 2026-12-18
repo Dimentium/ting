@@ -1,0 +1,19 @@
+format: ting.widga.block/1
+id: cpu
+description: CPU usage
+source:
+  micro: bar-load
+  mode: stream
+  decode: json
+view:
+  width: 82
+  text: "CPU {cpu}%"
+  rules:
+    - when:
+        cpu:
+          gte: 50
+      style: warning
+    - when:
+        cpu:
+          gte: 85
+      style: critical

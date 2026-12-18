@@ -128,7 +128,16 @@ struct SettingsRoot: View {
                         case .chatta: ChattaSettingsView()
                         case .emojja: EmojjaSettingsView()
                         case .microApps:
-                            Form { MicroAppsSection().id("micro-apps") }.tingSettingsForm()
+                            Form { MicroAppsSection(target: $target).id("micro-apps") }.tingSettingsForm()
+                                .onAppear { model.refreshMicroApprovals() }
+                        case .widga:
+                            Form {
+                                WidgaSection { id in
+                                    target = "micro:\(id)"
+                                    page = .microApps
+                                    navigation?.page = .microApps
+                                }.id("widga")
+                            }.tingSettingsForm()
                         case .advanced: AdvancedSettings()
                         }
                     }
@@ -141,6 +150,10 @@ struct SettingsRoot: View {
                     .onAppear { if let target { proxy.scrollTo(target, anchor: .top) } }
                     .onChange(of: target) { if let target { proxy.scrollTo(target, anchor: .top) } }
                 }
+                .onChange(of: page == .widga || page == .bindings, initial: true) { _, visible in
+                    model.showWidgetCatalog(visible)
+                }
+                .onDisappear { model.showWidgetCatalog(false) }
             }
         }
     }
@@ -222,6 +235,7 @@ private extension SettingsPage {
         case .chatta: "Talk to a local ACP agent or let it configure Ting."
         case .emojja: "Pick emoji and symbols to paste, and fire confetti."
         case .microApps: "Your tools, diagnostics and permissions."
+        case .widga: "Configure and inspect desktop widgets."
         case .advanced: "Configuration files and backups."
         }
     }
@@ -647,6 +661,7 @@ private struct AdvancedSettings: View {
 // MARK: - Micro-apps
 
 private struct MicroAppsSection: View {
+    @Binding var target: String?
     @Environment(AppModel.self) private var model
     @State private var folderError: String?
     @State private var showingGallery = false
@@ -664,7 +679,18 @@ private struct MicroAppsSection: View {
                  : "\(working) working, \(broken) broken.")
                 .font(.caption).foregroundStyle(.secondary)
             if !model.microApps.isEmpty {
-                MicroAppList(entries: model.microApps)
+                if let target, let selected = model.microApps.first(where: { "micro:\($0.bindingID)" == target && !$0.isBroken }) {
+                    HStack {
+                        Text("Widga · \(selected.bindingID)").font(.caption).textSelection(.enabled)
+                        Spacer()
+                        Button("Show all micro-apps") { self.target = nil }.controlSize(.small)
+                    }
+                    MicroAppList(entries: [selected])
+                } else {
+                    MicroAppList(entries: model.microApps)
+                }
+                Text("Approval applies throughout Ting. Enabled blocks may start approved micro-apps automatically. Revoke stops their widget sources.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if model.microAppIssues.isEmpty {
                 Label("No errors.", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
@@ -698,19 +724,7 @@ private struct MicroAppsSection: View {
             if let folderError {
                 Text(folderError).font(.caption).foregroundStyle(Color.tingAmber)
             }
-            let access = model.accessibility.access
-            LabeledContent("Accessibility") {
-                HStack(spacing: 8) {
-                    if access.isTrusted {
-                        Label("Allowed", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                    } else {
-                        Text("Not allowed").foregroundStyle(Color.tingAmber)
-                        Button("Allow…") { model.accessibility.show() }
-                    }
-                }
-            }
-            .onAppear { access.refresh() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in access.refresh() }
+            AccessibilitySettingsRow()
             Text("Window commands need it, and micro-apps that read the selected text or the front window, press keys or paste.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("One micro-app per .yaml file. Ting creates the folder when you open it, loads it again when it changes and writes the errors to \(model.microStore.logDisplayPath).")
@@ -752,13 +766,32 @@ private struct MicroAppsSection: View {
 }
 
 /// Every file of the micro-apps folder with its name, id and state, and the hotkey of each working one.
+extension MicroAppEntry {
+    var stepTypes: [String] {
+        app?.steps.map { step in
+            switch step.kind {
+            case .command: "Shell"
+            case .url: "HTTP"
+            case .ai, .json: step.kind.rawValue.uppercased()
+            default: step.kind.rawValue.capitalized
+            }
+        } ?? []
+    }
+
+    var typeTitle: String {
+        guard let steps = app?.steps, !steps.isEmpty else { return "—" }
+        return steps.count > 1 ? "Pipeline" : stepTypes[0]
+    }
+}
+
 private struct MicroAppList: View {
+    @Environment(AppModel.self) private var model
     let entries: [MicroAppEntry]
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+        Grid(alignment: .leading, horizontalSpacing: 9, verticalSpacing: 4) {
             GridRow {
-                ForEach(["Icon", "Name", "Id", "File", "State", "Hotkey"], id: \.self) { title in
+                ForEach(["Icon", "Name", "ID / File", "Type", "State", "Access", "Hotkey"], id: \.self) { title in
                     MonoLabel(title, size: 9, weight: .regular, tracking: 1).foregroundStyle(.secondary)
                 }
             }
@@ -769,16 +802,28 @@ private struct MicroAppList: View {
                     } else {
                         Text("—").foregroundStyle(.secondary)
                     }
-                    Text(entry.app?.shownName ?? "—").lineLimit(1)
-                    Text(entry.app?.id ?? entry.fileID).font(.system(size: 11, design: .monospaced)).lineLimit(1)
-                    Text(entry.file).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    Text(entry.app?.shownName ?? "—").lineLimit(1).help(entry.app?.shownName ?? entry.file)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.bindingID).font(.system(size: 11, design: .monospaced))
+                        Text(entry.file).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(entry.bindingID + "\n" + entry.file)
+                    Text(entry.typeTitle)
+                        .fixedSize()
+                        .help(entry.stepTypes.joined(separator: " → "))
                     if entry.isBroken {
                         Label("broken", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(Color.tingAmber)
                             .help(entry.issues.first.map { "line \($0.line): \($0.message)" } ?? "")
                     } else {
-                        Label("good", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                        let approved = model.isMicroAppApproved(entry)
+                        Label(approved ? "Approved" : "Needs approval",
+                              systemImage: approved ? "checkmark.circle" : "lock.fill")
+                            .foregroundStyle(approved ? Color.secondary : Color.tingAmber)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
+                    MicroAppAccess(entry: entry)
                     if let id = entry.app?.id {
                         MicroHotkeyCell(micro: id)
                     } else {
@@ -786,7 +831,7 @@ private struct MicroAppList: View {
                     }
                 }
                 .font(.caption)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
             }
         }
         .textSelection(.enabled)

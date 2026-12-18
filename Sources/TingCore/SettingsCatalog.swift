@@ -1,7 +1,7 @@
 import Foundation
 
 public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
-    case general, activation, bindings, quicklinks, windows, schedule, clipbawd, chatta, emojja, microApps, advanced
+    case general, activation, bindings, quicklinks, windows, schedule, clipbawd, chatta, emojja, microApps, widga, advanced
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -15,6 +15,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .chatta: "Chatta"
         case .emojja: "Emojja & Poppa"
         case .microApps: "Micro-apps"
+        case .widga: "Widga"
         case .advanced: "Advanced"
         }
     }
@@ -30,6 +31,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .chatta: "sparkles"
         case .emojja: "face.smiling"
         case .microApps: "square.stack.3d.up"
+        case .widga: "rectangle.3.group"
         case .advanced: "wrench.and.screwdriver"
         }
     }
@@ -71,6 +73,7 @@ public enum SettingsCatalog {
         .init(id: "links", page: .clipbawd, title: "Link previews", keywords: "clipboard clipbawd fetch titles icons images network"),
         .init(id: "chatta", page: .chatta, title: "Chatta agent chat", keywords: "chatta ai agent chat acp antigravity codex claude pi kimi gemini opencode model effort hotkey idle timeout sandbox tools web search configure text size font zoom scale bigger smaller send return enter key"),
         .init(id: "micro-apps", page: .microApps, title: "Micro-apps and permissions", keywords: "folder yaml errors broken reload agent prompt accessibility automation timeout max width text font size panel result"),
+        .init(id: "widga", page: .widga, title: "Widga widgets and layout", keywords: "widgets bar desktop panel folder yaml status enable disable layout notch clock reload configure agent prompt renderer"),
         .init(id: "config", page: .advanced, title: "Configuration file", keywords: "json path location finder editor reload ting_config"),
         .init(id: "backup", page: .advanced, title: "Import and export", keywords: "backup configuration json restore"),
     ]

@@ -1,0 +1,10 @@
+format: ting.widga.block/1
+id: weather
+description: Prague temperature from Open-Meteo
+source:
+  micro: bar-weather
+  interval: 15m
+  decode: json
+view:
+  width: 128
+  text: "Prague {current.temperature_2m}°C"

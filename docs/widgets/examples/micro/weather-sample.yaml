@@ -1,0 +1,7 @@
+format: ting.microapp/2
+id: weather-sample
+description: Return sample weather data for the weather blocks.
+input: none
+steps:
+  - text: |
+      {"city":"Prague","temperature":17,"description":"Partly cloudy","humidity":64}

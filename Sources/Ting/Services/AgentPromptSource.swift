@@ -8,11 +8,17 @@ enum AgentPromptSource {
     static func text(bundle: Bundle = .main,
                      environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
         let configURL = ConfigStore.defaultURL(environment: environment)
-        let folder = MicroAppStore.folderURL(configURL: configURL, environment: environment)
-        return AgentPrompt.text(formatDocument: formatDocument(bundle: bundle),
-                                link: AgentPrompt.formatLink(version: version(bundle: bundle)),
-                                microAppsFolder: folder.standardizedFileURL.path,
-                                executable: executable(bundle: bundle))
+        return text(bundle: bundle, config: configURL,
+                    micro: MicroAppStore.folderURL(configURL: configURL, environment: environment),
+                    widgets: WidgaStore.folderURL(configURL: configURL, environment: environment))
+    }
+
+    static func text(bundle: Bundle = .main, config: URL, micro: URL, widgets: URL, maxTimeout: Int? = nil) -> String {
+        AgentPrompt.text(formatDocument: formatDocument(bundle: bundle),
+                         link: AgentPrompt.formatLink(version: version(bundle: bundle)),
+                         config: config.standardizedFileURL.path, microAppsFolder: micro.standardizedFileURL.path,
+                         widgetsFolder: widgets.standardizedFileURL.path, executable: executable(bundle: bundle),
+                         maxTimeout: maxTimeout)
     }
 
     /// `Contents/Resources/FORMAT.md` when it is there and readable; nil for `swift run` and tests.

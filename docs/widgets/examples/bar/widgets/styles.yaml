@@ -1,0 +1,16 @@
+format: ting.widget.styles/1
+styles:
+  default:
+    font: Menlo
+    fontSize: 12
+    height: 26
+    foreground: "#DCE7F4"
+    background: "#1C2534"
+    radius: 7
+    padding: [3, 8]
+  warning:
+    background: "#46371D"
+    foreground: "#FFDA88"
+  critical:
+    background: "#512736"
+    foreground: "#FFABC0"

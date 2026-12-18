@@ -32,14 +32,8 @@ public enum AgentPrompt {
         link.replacingOccurrences(of: "docs/micro-apps/FORMAT.md", with: "docs/CONFIGURING.md")
     }
 
-    /// The text of the prompt.
-    /// - Parameters:
-    ///   - formatDocument: the absolute path of FORMAT.md inside Ting.app, or nil when it is not there.
-    ///     The guide CONFIGURING.md is next to it.
-    ///   - link: the fallback link of the format document, see `formatLink(version:)`.
-    ///   - microAppsFolder: the absolute path of the micro-apps folder.
-    ///   - executable: the absolute path of the Ting executable; `ting-micro` is next to it.
-    public static func text(formatDocument: String?, link: String, microAppsFolder: String, executable: String) -> String {
+    public static func text(formatDocument: String?, link: String, config: String, microAppsFolder: String,
+                            widgetsFolder: String, executable: String, maxTimeout: Int? = nil) -> String {
         let guideLink = guideLink(forFormatLink: link)
         let read: String
         if let formatDocument {
@@ -49,17 +43,29 @@ public enum AgentPrompt {
             read = "1. Read the guide \(guideLink) and follow it. For micro-apps it points to the format document \(link)."
         }
         let folder = shellQuoted(microAppsFolder)
-        let micro = shellQuoted((executable as NSString).deletingLastPathComponent + "/ting-micro")
+        let bin = (executable as NSString).deletingLastPathComponent
+        // Even the default config path can select an isolated profile via TING_CONFIG.
+        let environment = microAppsFolder == config + ".micro" ? "TING_CONFIG=\(shellQuoted(config))" : "env -u TING_CONFIG"
+        let micro = "\(environment) \(shellQuoted(bin + "/ting-micro"))"
         let libs = shellQuoted(microAppsFolder + "/libs")
+        let check = "\(shellQuoted(bin + "/ting-widgets")) check --folder \(shellQuoted(widgetsFolder))"
+        let timeout = maxTimeout.map { " --max-timeout \($0)" } ?? ""
+        let timeoutNote = maxTimeout == nil ? " If microApps.maxTimeout is set in the active config, append --max-timeout with its value." : ""
+        let widgetGuide = formatDocument.map { "`\(($0 as NSString).deletingLastPathComponent)/WIDGETS.md`" }
+            ?? link.replacingOccurrences(of: "docs/micro-apps/FORMAT.md", with: "docs/widgets/WIDGETS.md")
         return [
-            "Change my Ting setup. Ting is a leader-key launcher for macOS: key bindings live in config.json, and small tools (micro-apps) are YAML files.",
+            "Change my Ting setup. Ting is a leader-key launcher for macOS with YAML micro-apps and Widga widgets.",
+            "Active profile uses config `\(config)`, micro-apps folder `\(microAppsFolder)` and widget folder `\(widgetsFolder)`.",
+            "Inspect existing files first. Resolve conflicting paths before editing. Preserve unrelated files, comments, IDs and settings.",
             "",
             read,
-            "2. Write each micro-app as one file named `<id>.yaml`, where `<id>` is its kebab-case id, in a temporary folder (not in the micro-apps folder).",
-            "3. Check it with `\(micro) check --libs \(libs) <file>` and fix the file until the check reports no problem (`<file>: ok`, exit code 0).",
-            "4. Move the good file into the micro-apps folder `\(microAppsFolder)`, for example `mkdir -p \(folder) && mv <file> \(folder)/`.",
-            "5. Change config.json only for the bindings and settings I ask for, and check it with `\(micro) check-config` until it reports ok.",
-            "6. Never put API keys into files and never change ~/Library/Application Support/Ting/. I approve each new micro-app at its first start.",
+            "2. For Widga or a micro-app used by a block, read \(widgetGuide). Use one ting.widga.block/1 file per block and layout.yaml (ting.widga.layer/1) for placement.",
+            "3. Before implementing a data source, briefly explain the approach, dependencies, update mechanism, persistent processes and permissions. Proceed unless a real trade-off needs my decision. Prefer built-ins, reuse and reliable events over frequent polling.",
+            "4. Write each micro-app as one file named `<id>.yaml` with a kebab-case id in a temporary folder. Check with `\(micro) check --libs \(libs) <file>` until it reports no problem (exit 0). Install in the micro-apps folder `\(microAppsFolder)`, e.g. `mkdir -p \(folder) && mv <file> \(folder)/`.",
+            "5. Change config.json only for the bindings and settings I ask for. If changed, run `\(micro) check-config`.",
+            "6. After installation, recheck changed micro-apps in place. For any Widga change, including a referenced micro-app, run `\(check) --micro-dir \(folder)\(timeout)`. Only omit --micro-dir when the folder is absent and every source is built in.\(timeoutNote)",
+            "7. Validate the actual profile, never a merged or substitute catalog. Verify requested placements (placed) and order. Report checks, failures and remaining steps including Use Widga and Ting Settings → Micro-apps → Review. Static checks do not prove live behavior.",
+            "8. Never put API keys into files or change ~/Library/Application Support/Ting/. Do not execute micro-apps, contact services, edit approvals or grant permissions to validate changes.",
             "",
             "My task: ",
         ].joined(separator: "\n")

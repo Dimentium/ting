@@ -1,0 +1,19 @@
+format: ting.widga.block/1
+id: ram
+description: RAM usage
+source:
+  micro: bar-load
+  mode: stream
+  decode: json
+view:
+  width: 82
+  text: "RAM {ram}%"
+  rules:
+    - when:
+        ram:
+          gte: 90
+      style: warning
+    - when:
+        ram:
+          gte: 95
+      style: critical

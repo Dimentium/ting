@@ -16,6 +16,8 @@ final class AgentPromptSourceTests: XCTestCase {
         let text = AgentPromptSource.text(environment: ["TING_CONFIG": config.path])
         let folder = config.standardizedFileURL.path + ".micro"
         XCTAssertTrue(text.contains("micro-apps folder `\(folder)`"), text)
+        XCTAssertTrue(text.contains("TING_CONFIG='\(config.standardizedFileURL.path)' "))
+        XCTAssertTrue(text.contains("check --folder '\(config.standardizedFileURL.path).widgets' --micro-dir '\(folder)'"))
         XCTAssertTrue(text.contains("mkdir -p '\(folder)'"), text)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder))
         XCTAssertFalse(FileManager.default.fileExists(atPath: config.path))
@@ -25,6 +27,27 @@ final class AgentPromptSourceTests: XCTestCase {
         let text = AgentPromptSource.text(environment: [:])
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/ting/micro").path
         XCTAssertTrue(text.contains("micro-apps folder `\(folder)`"), text)
+        XCTAssertTrue(text.contains("env -u TING_CONFIG "))
+        XCTAssertTrue(text.contains("check --folder '\((folder as NSString).deletingLastPathComponent)/widgets' --micro-dir '\(folder)'"))
+        XCTAssertFalse(text.contains("config.json.micro"))
+        XCTAssertFalse(text.contains("config.json.widgets"))
+    }
+
+    func testWidgaPromptUsesItsFolderAndDoesNotRunSources() {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("widga spec \(UUID().uuidString).json")
+        let widgets = config.standardizedFileURL.path + ".widgets"
+        let micro = config.standardizedFileURL.path + ".micro"
+        let text = AgentPromptSource.text(bundle: Bundle(for: Self.self), config: config,
+                                          micro: config.appendingPathExtension("micro"),
+                                          widgets: config.appendingPathExtension("widgets"), maxTimeout: 600)
+        XCTAssertTrue(text.contains("WIDGETS.md"))
+        XCTAssertTrue(text.contains("Before implementing a data source"))
+        XCTAssertTrue(text.contains("reliable events"))
+        XCTAssertTrue(text.contains("ting-widgets' check --folder '\(widgets)' --micro-dir '\(micro)' --max-timeout 600"), text)
+        XCTAssertTrue(text.contains("Do not execute micro-apps, contact services, edit approvals"), text)
+        XCTAssertTrue(text.contains("Ting Settings → Micro-apps → Review"), text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: widgets))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: micro))
     }
 
     func testABundleWithoutTheDocumentNamesOnlyTheLink() throws {
@@ -104,7 +127,8 @@ final class AgentPromptSourceTests: XCTestCase {
         // at the tag of the source version.
         let expected = AgentPrompt.text(
             formatDocument: nil, link: AgentPrompt.formatLink(version: TingVersion.marketing),
-            microAppsFolder: config.standardizedFileURL.path + ".micro",
+            config: config.standardizedFileURL.path, microAppsFolder: config.standardizedFileURL.path + ".micro",
+            widgetsFolder: config.standardizedFileURL.path + ".widgets",
             executable: executable.resolvingSymlinksInPath().standardizedFileURL.path)
         XCTAssertEqual(String(decoding: output, as: UTF8.self), expected + "\n")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])

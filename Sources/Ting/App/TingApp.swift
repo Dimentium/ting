@@ -23,11 +23,13 @@ struct TingApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = AppModel.shared
+    private var widga: WidgaController?
     private var statusItem: StatusItemController?
     private lazy var welcome = WelcomeWindowController(model: model)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.start()
+        widga = WidgaController(model: model)
         _ = UpdateService.shared
         statusItem = StatusItemController(model: model,
                                           openSettings: { SettingsOpener.open() },
@@ -38,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        widga?.shutdown()
+        widga = nil
         model.clipbawd.finishStorage { [model] in
             Task { @MainActor in
                 await model.chatta.shutdown()

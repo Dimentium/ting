@@ -1,0 +1,24 @@
+format: ting.widga.block/1
+id: print-job
+description: Sample printer job and time remaining
+source:
+  micro: print-sample
+  decode: json
+  interval: 1m
+view:
+  layout: vertical
+  padding: 14
+  gap: 7
+  background: "#142D2C"
+  foreground: "#ECFFF8"
+  radius: 14
+  children:
+    - text: "{printer}  ·  DEMO"
+      fontSize: 11
+      fontWeight: semibold
+      foreground: "#82EBC0"
+    - text: "{file}   {percent}%"
+      fontSize: 21
+      fontWeight: bold
+    - text: "{remaining} remaining"
+      opacity: 0.8

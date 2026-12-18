@@ -57,6 +57,7 @@ final class ChattaController: NSObject, NSWindowDelegate {
     @ObservationIgnored let preferences: AgentChatPreferences
 
     @ObservationIgnored private var window: ChromeWindow?
+    @ObservationIgnored private var nextSetupPrompt: String?
     @ObservationIgnored private var injectedSetupPrompt = false
     @ObservationIgnored private var configuredAgentID: String?
     @ObservationIgnored private var configuredModel: String?
@@ -75,15 +76,16 @@ final class ChattaController: NSObject, NSWindowDelegate {
         },
         preparePrompt: { [weak self] text in
             guard let self else { return text }
-            let first = !self.injectedSetupPrompt
+            let first = !self.injectedSetupPrompt || self.nextSetupPrompt != nil
             let prepared = ChattaPrompt.prepare(
                 userMessage: text,
                 mode: self.mode,
                 isFirstMessage: first,
-                setupPrompt: self.setupPromptProvider
+                setupPrompt: { self.nextSetupPrompt ?? self.setupPromptProvider() }
             )
             if self.mode == .configure && first {
                 self.injectedSetupPrompt = true
+                self.nextSetupPrompt = nil
             }
             return prepared
         },
@@ -115,7 +117,7 @@ final class ChattaController: NSObject, NSWindowDelegate {
         configURL: URL,
         microAppsFolderURL: @escaping () -> URL,
         presentsWindow: Bool = true,
-        setupPromptProvider: (() -> String)? = nil,
+        setupPromptProvider: @escaping () -> String = { AgentPromptSource.text() },
         resourcesDirectory: (() -> URL?)? = nil,
         openSettings: (() -> Void)? = nil,
         onAllowToolsPermanently: (() -> Void)? = nil,
@@ -132,9 +134,7 @@ final class ChattaController: NSObject, NSWindowDelegate {
         self.presentsWindow = presentsWindow
         self.configURL = configURL
         self.microAppsFolderURL = microAppsFolderURL
-        self.setupPromptProvider = setupPromptProvider ?? {
-            AgentPromptSource.text(environment: ["TING_CONFIG": configURL.path])
-        }
+        self.setupPromptProvider = setupPromptProvider
         self.resourcesDirectory = resourcesDirectory ?? {
             AgentPromptSource.formatDocument(bundle: .main)
                 .map { URL(fileURLWithPath: $0).deletingLastPathComponent() }
@@ -227,10 +227,11 @@ final class ChattaController: NSObject, NSWindowDelegate {
     }
 
     /// Opens the Chatta window (optionally switching mode) and auto-connects when disconnected.
-    func open(mode requestedMode: ChattaMode? = nil, autoConnect: Bool = true) {
+    func open(mode requestedMode: ChattaMode? = nil, autoConnect: Bool = true, setupPrompt: String? = nil) {
         if let requestedMode, requestedMode != mode {
             setMode(requestedMode, reconnect: false)
         }
+        if requestedMode == .configure { nextSetupPrompt = setupPrompt }
         if presentsWindow {
             let win = ensureWindow()
             AppActivation.activate()
@@ -271,6 +272,7 @@ final class ChattaController: NSObject, NSWindowDelegate {
             session.disconnect()
         }
         mode = next
+        nextSetupPrompt = nil
         toolsOverrideForSession = nil
         injectedSetupPrompt = false
         if reconnect && !usesOpenAIChat && (presentsWindow || customClientFactory != nil) {
@@ -289,6 +291,7 @@ final class ChattaController: NSObject, NSWindowDelegate {
     }
 
     func newChat() {
+        nextSetupPrompt = nil
         if usesOpenAIChat {
             openAIChat.reset()
             if presentsWindow { requestComposerFocus() }

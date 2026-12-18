@@ -1,0 +1,12 @@
+format: ting.microapp/2
+id: sample-job
+description: Simulate job state changes locally.
+hidden: true
+input: none
+steps:
+  - python: |
+      import json, time
+      while True:
+          for state in ("running", "paused", "done", "idle"):
+              print(json.dumps({"state": state, "label": state.title()}), flush=True)
+              time.sleep(10)
