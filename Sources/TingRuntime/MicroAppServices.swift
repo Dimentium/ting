@@ -131,8 +131,9 @@ enum MicroAppKeychain {
 
 // MARK: Notifications
 
-/// Shows the notification of a `notify` step as Ting.
-enum MicroAppNotifier {
+/// Shows notifications as Ting: the `notify` step, and the end of a run that worked longer than
+/// 3 s (`MicroAppFlowController.completionToastLimit`). Both use one system sender.
+package enum MicroAppNotifier {
     /// Lets notifications show as banners also while Ting is the active app.
     private final class Presenter: NSObject, UNUserNotificationCenterDelegate {
         func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -143,17 +144,40 @@ enum MicroAppNotifier {
 
     nonisolated(unsafe) private static let presenter = Presenter()
 
-    static func post(title: String, message: String) async throws {
-        // The notification center needs an app bundle; a test binary has none.
-        guard Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil else {
-            throw MicroAppServiceError("notifications need Ting.app")
-        }
+    /// The notification center of Ting.app; nil in a test binary, which has no app bundle.
+    private static func center() -> UNUserNotificationCenter? {
+        guard Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil else { return nil }
         let center = UNUserNotificationCenter.current()
         if center.delegate == nil { center.delegate = presenter }
+        return center
+    }
+
+    /// The `notify` step: asks for the permission the first time.
+    static func post(title: String, message: String) async throws {
+        guard let center = center() else { throw MicroAppServiceError("notifications need Ting.app") }
         let granted = try await center.requestAuthorization(options: [.alert])
         guard granted else {
             throw MicroAppServiceError("notifications for Ting are off; turn them on in System Settings › Notifications › Ting")
         }
+        try await deliver(title: title, message: message, center: center)
+    }
+
+    /// The end of a long run: sent only when the person already allowed Ting's alerts; never asks.
+    /// false when notifications are off, the permission is still pending or the sending failed,
+    /// so the caller shows its toast instead.
+    package static func postIfAllowed(title: String, message: String) async -> Bool {
+        guard let center = center() else { return false }
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized, settings.alertSetting == .enabled else { return false }
+        do {
+            try await deliver(title: title, message: message, center: center)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func deliver(title: String, message: String, center: UNUserNotificationCenter) async throws {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = message.count > 1000 ? String(message.prefix(1000)) + "…" : message

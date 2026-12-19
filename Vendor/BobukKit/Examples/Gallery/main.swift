@@ -240,6 +240,40 @@ import BobukUpdates
     print(output.path)
 }
 
+/// A stack of three toasts (confirmation, warning, error), newest at the bottom.
+@MainActor func renderToasts(preset: ThemePreset, dark: Bool, output: URL) throws {
+    let suite = UserDefaults(suiteName: "bobukkit-gallery-toasts-\(UUID().uuidString)")!
+    let store = ThemeStore(defaults: suite, defaultAppearance: dark ? .dark : .light,
+                           defaultPreset: preset, appliesToApplication: false)
+    var stack = ToastStack()
+    stack.push("Copied to the clipboard", at: 0)
+    stack.push("Copied, not pasted: the window closed", kind: .warning, at: 1)
+    stack.push("Could not open the event. Check My Schedule.", kind: .error, at: 2)
+    let mark = AnyView(Circle().fill(Color(nsColor: store.pickerPalette.accent)).frame(width: 10, height: 10))
+    let content = VStack(spacing: ToastMetrics.spacing - 2 * ToastMetrics.margin) {
+        ForEach(stack.entries) { entry in
+            ToastCapsule(message: entry.message, kind: entry.kind,
+                         indicator: entry.kind == .error ? .failure : nil, palette: store.pickerPalette, mark: mark)
+        }
+    }
+        .background(Color(nsColor: dark ? NSColor(white: 0.12, alpha: 1) : NSColor(white: 0.86, alpha: 1)))
+    let hosting = NSHostingView(rootView: content)
+    let size = hosting.fittingSize
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = store.chromeAppearance
+    window.contentView = hosting
+    hosting.setFrameSize(size)
+    hosting.layoutSubtreeIfNeeded()
+    guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw CocoaError(.fileWriteUnknown) }
+    hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+    guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+    try data.write(to: output)
+    window.close()
+    print(output.path)
+}
+
 /// The toast capsule with a status indicator: a running task and the same task completed. The two
 /// renders must have the same size: the indicator square does not change with its kind.
 @MainActor func renderToast(indicator: ToastIndicator, message: String, dark: Bool, output: URL) throws -> CGSize {
@@ -293,5 +327,9 @@ try MainActor.assumeIsolated {
         try renderReply(preset: sage, dark: false, output: output.appendingPathComponent("reply-light.png"))
         try renderReply(preset: sage, dark: true, output: output.appendingPathComponent("reply-dark.png"))
         try renderReply(preset: sage, dark: false, scale: 1.5, output: output.appendingPathComponent("reply-light-150.png"))
+    }
+    if let amber = ThemePreset.named("amber") {
+        try renderToasts(preset: amber, dark: false, output: output.appendingPathComponent("toasts-light.png"))
+        try renderToasts(preset: amber, dark: true, output: output.appendingPathComponent("toasts-dark.png"))
     }
 }

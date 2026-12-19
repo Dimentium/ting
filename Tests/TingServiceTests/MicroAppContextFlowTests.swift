@@ -62,7 +62,7 @@ final class MicroAppContextFlowTests: XCTestCase {
                                       values: MicroAppValueStore(url: URL(fileURLWithPath: config + ".micro-values.json")),
                                       runner: runner, pasteboard: pasteboard, presentsWindow: false,
                                       contextReader: reader, keyboard: keyboard, frontmost: { target })
-        flow.onToast = { [weak self] in self?.toasts.append($0) }
+        flow.onToast = { [weak self] message, _ in self?.toasts.append(message) }
         flow.onAccessibilityNeeded = { [weak self] in self?.accessibilityAsked += 1 }
         toasts = []
         accessibilityAsked = 0

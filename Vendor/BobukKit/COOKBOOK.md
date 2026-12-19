@@ -269,36 +269,58 @@ Useful picker helpers:
 - `GlyphButton(.close, label: "Dismiss", help: "Dismiss", palette: palette) { ... }` for inline icon actions.
 - `ToastController(theme: .shared)` for transient top-of-screen messages (see below).
 
-### Toasts (`ToastController`)
+### Toasts (`ToastController` + `ToastKind`)
 
-One capsule near the top of the screen: the app's mark, an optional status indicator and up to two
-lines of text. It is a `BobukPanel(.hud)`: it never activates the app and never becomes key or main.
+Capsules near the top of the screen: the app's mark, an optional status indicator and up to two
+lines of text. Up to three stack, newest at the bottom. Each toast is its own `BobukPanel(.hud)`:
+it never activates the app and never becomes key or main, and a plain toast ignores the mouse even
+when a clickable one stands next to it (the window server gives a click to the topmost window that
+takes the mouse, whatever its `hitTest` says).
 
 ```swift
-let toast = ToastController(theme: theme, mark: AnyView(AppMark(size: 12)))
+let toast = ToastController(theme: theme)  // mark: AnyView(...) puts the app's logo first
 
-// Plain: clicks pass through, hides itself after 3 seconds (ToastMetrics.defaultDuration).
+// Plain: clicks pass through; hides 3 s after the user's next input (ToastMetrics.defaultDuration).
 toast.show("Safari: app not found")
-toast.show("Copied", duration: 1.5)
+toast.show("Copied, not pasted: \(reason)", kind: .warning)   // 6 s
+toast.show("Could not open the event.", kind: .error)        // 6 s
+toast.show("Copied", duration: 1.5)                           // explicit duration wins
 
 // Running work: stays until hide() or the next show; the first click hides it and runs the action.
 toast.show("Running Backup", indicator: .progress, duration: nil, onClick: { [weak self] in self?.openRun() })
-// Done: replaces the running capsule in place (same size: every indicator takes one 14 pt square).
+// Done: replaces the running capsule (same size: every indicator takes one 14 pt square).
 toast.show("Backup finished", indicator: .success, onClick: { [weak self] in self?.openResult() })
 
-toast.hide()   // explicit hide; also cancels the timer and drops the click action
+toast.hide()   // clears the whole stack, cancels the timers and drops the click actions
 ```
 
-- The default timeout is 3 seconds; pass `duration:` to change it and `duration: nil` to keep the
-  toast until `hide()` (or until the next `show`, which replaces it).
-- Every `show` replaces the toast on screen together with its timer and click action: a timed toast
-  replaced by a persistent one stays, a new timed one restarts the timer, and a plain `show` after a
-  clickable one lets clicks pass through again.
-- `onClick` takes the first click even though the app is not active; clicks in the transparent margin
-  around the capsule miss. The toast hides before the action runs.
+- Two overloads: `show(_:kind:indicator:onClick:)` uses the kind's default duration;
+  `show(_:kind:indicator:duration:onClick:)` takes seconds, or `nil` to keep the toast until
+  `hide()` or the next `show`, which replaces it. Both return `ToastStack.Admission`
+  (`@discardableResult`): `.added(entry, removed:)` or `.dropped`.
+- **Durations wait for the user.** A timed toast stays until the first new pointer movement, click
+  or key press in any app after it appeared; only then its duration starts, once (later input never
+  extends it). Input is read by polling `CGEventSource.secondsSinceLastEventType`
+  (`.hidSystemState`, `ToastInput.eventTypes`) every 0.2 s while a toast waits: no event tap, no
+  Accessibility or Input Monitoring prompt, and the app's own synthetic key presses do not count.
+- **Up to three stack**, each with its own deadline. A full stack drops its oldest confirmation;
+  when all three are warnings or errors, the incoming toast is dropped. Persistent toasts never
+  wait for input and always give way to the next `show`.
+- Pick the kind by meaning: `.confirmation` for success, `.warning` for partial success, `.error`
+  for failure. Warnings and errors get an accent border and a "Warning:" / "Error:" VoiceOver prefix.
+- The stack stands 80 pt below the top of the visible area of the screen under the pointer
+  (`ToastController.topInset`), with `ToastMetrics.spacing` between capsules, and shrinks in place
+  as toasts expire. `entries` lists what is on screen.
+- `onClick` takes the first click even though the app is not active. Clicks on a plain capsule of
+  the same stack pass through to the window below. A clickable toast's panel is its capsule plus a
+  thin transparent margin (12 pt at the sides, half the spacing above and below, never over another
+  capsule): a click there misses the action and does not reach the window below. That toast hides
+  before the action runs; the others stay.
 - Indicators: `.progress` (spinning accent arc, still with Reduce Motion), `.success` (accent check),
-  `.failure` (red cross). `ToastCapsule(message:indicator:palette:mark:)` renders the same capsule for
-  previews and gallery PNGs.
+  `.failure` (red cross). `ToastCapsule(message:kind:indicator:palette:mark:)` renders the same
+  capsule for previews and gallery PNGs.
+- Pure rules (`ToastKind.defaultDuration`, `ToastStack.push/noteInput/expire/nextCheck/remove`)
+  live in BobukCore and take times as plain seconds; test an app's own toast logic with them.
 
 ---
 

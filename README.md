@@ -82,6 +82,8 @@ output:
   to: [panel]
 ```
 
+**When a run finishes.** A run that ends with **Copied**, **No output** or, with `running_panel: toast`, the ✓ shows one confirmation toast if it worked for 3 seconds or less. A longer run sends one system notification with the micro-app's name and that short status (**Done** for the ✓), through the same sender as the `notify` step. Time spent in the parameter panel or answering a question does not count, with either Running panel setting. Ting never asks for notification permission for this: when notifications for Ting are off or not yet allowed, the same toast shows instead. A cancelled run shows nothing. Result panels, error panels and the Running panel work as before. When a result cannot be pasted, the warning toast **Not pasted. The result is on the clipboard.** stays for 6 seconds and the result stays on the clipboard. Toasts wait for your next pointer movement, click or key press before their timer starts. Confirmations then stay 3 seconds; warnings and errors stay 6 seconds.
+
 See the [micro-app format and examples](docs/micro-apps/FORMAT.md). Review a file before approving it: its commands run with your user permissions and may access the network.
 
 ## Updates

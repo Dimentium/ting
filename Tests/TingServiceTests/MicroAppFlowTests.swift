@@ -166,6 +166,76 @@ final class MicroAppFlowTests: XCTestCase {
         let plan = MicroAppResultPlan.make(app: app, result: await task.value)
         XCTAssertEqual(plan, MicroAppResultPlan(show: .nothing))
     }
+
+    // MARK: Completion feedback
+
+    /// An approved `demo` micro-app on a private pasteboard, a fake clock and a fake completion sender.
+    private func completionFlow(_ yaml: String, runner: MicroAppRunner, clock: @escaping () -> TimeInterval,
+                                completions: @escaping (String) -> Bool,
+                                toasts: @escaping (String, ToastKind) -> Void) throws -> MicroAppFlowController {
+        _ = NSApplication.shared
+        let catalog = MicroAppCatalog.load([("demo.yaml", "format: ting.microapp/2\ndescription: Demo.\ninput: none\n" + yaml)])
+        let entry = try XCTUnwrap(catalog.entries.first)
+        XCTAssertEqual(entry.issues, [])
+        let approvals = MicroAppApprovalStore(url: directory.appendingPathComponent("approvals.json"))
+        try approvals.approve(id: "demo", hash: entry.contentHash)
+        let pasteboard = NSPasteboard(name: .init("io.bobuk.ting.tests." + UUID().uuidString))
+        addTeardownBlock { @MainActor in pasteboard.releaseGlobally() }
+        pasteboard.setString("unchanged", forType: .string)
+        let flow = MicroAppFlowController(approvals: approvals,
+                                          values: MicroAppValueStore(url: directory.appendingPathComponent("values.json")),
+                                          runner: runner, pasteboard: pasteboard, presentsWindow: false, frontmost: { nil })
+        addTeardownBlock { @MainActor in flow.close() }
+        flow.clock = clock
+        flow.notifyCompletion = { completions("\($0): \($1)") }
+        flow.onToast = toasts
+        flow.setCatalog(catalog)
+        return flow
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(5)
+        while !condition(), Date() < end { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(condition(), "timed out")
+    }
+
+    func testAMicroAppThatCannotStartShowsALongErrorToastAndNoCompletion() throws {
+        var toasts: [String] = []
+        var sent: [String] = []
+        let flow = try completionFlow("command: true\n", runner: runner(), clock: { 0 },
+                                      completions: { sent.append($0); return true },
+                                      toasts: { toasts.append("\($1): \($0)") })
+        flow.start(id: "missing")
+        XCTAssertEqual(toasts.count, 1)
+        XCTAssertTrue(toasts.first?.hasPrefix("error: ") == true, "\(toasts)")
+        XCTAssertEqual(ToastKind.error.defaultDuration, 6)
+        XCTAssertEqual(sent, [])
+    }
+
+    func testExplicitNotifyKeepsItsSenderAndTheLateCompletionIsOneMoreNotification() async throws {
+        let recorder = MicroAppStepsRunnerTests.Recorder()
+        var runner = runner()
+        runner.notify = { title, message in recorder.add("notify \(title): \(message)") }
+        var now: TimeInterval = 50
+        var toasts: [String] = []
+        var sent: [String] = []
+        let flow = try completionFlow("steps:\n  - notify: Halfway\n    title: Demo\n  - command: sleep 0.2; printf result\noutput:\n  to: [clipboard]\n",
+                                      runner: runner, clock: { now }, completions: { sent.append($0); return true },
+                                      toasts: { toasts.append("\($1): \($0)") })
+        flow.start(id: "demo")
+        now += 30
+        try await waitUntil { sent == ["demo: Copied"] }
+        XCTAssertEqual(recorder.all, ["notify Demo: Halfway"])
+        XCTAssertEqual(toasts, [])
+        XCTAssertEqual(flow.pasteboard.string(forType: .string), "result")
+
+        // Quick: the explicit notification still goes out, the completion is the toast.
+        flow.start(id: "demo")
+        try await waitUntil { !toasts.isEmpty }
+        XCTAssertEqual(recorder.all, ["notify Demo: Halfway", "notify Demo: Halfway"])
+        XCTAssertEqual(toasts, ["confirmation: Copied"])
+        XCTAssertEqual(sent, ["demo: Copied"])
+    }
 }
 
 /// The key-equivalent path of the flow panel: AppKit sends ⌘ shortcuts there before `sendEvent`.

@@ -210,7 +210,7 @@ final class AppModel {
         launchaModel.onOpenWindowSwitch = { [weak self] in self?.openWindowSwitch() }
         windowSwitch.onRequestAccess = { [weak self] in self?.accessibility.show() }
         windowSwitch.onOpenSettings = { [weak self] in self?.openSettingsFromLauncher(page: .windows) }
-        windowLayouts.onToast = { [weak self] message in self?.toast.show(message) }
+        windowLayouts.onToast = { [weak self] message in self?.toast.show(message, kind: .warning) }
         windowLayouts.onAccessibilityNeeded = { [weak self] in self?.accessibility.show() }
         // ⌘+ / ⌘− / ⌘0 in a panel save `textScale`; tests (no windows) never share the hook.
         if presentsWindows {
@@ -391,23 +391,23 @@ final class AppModel {
         leader.onJoinMeeting = { [weak self] target in
             guard let self else { return false }
             if self.schedule.joinFromSelecta(target) { return true }
-            self.toast.show("Could not join the meeting. Check My Schedule.")
+            self.toast.show("Could not join the meeting. Check My Schedule.", kind: .error)
             return false
         }
         leader.onOpenScheduleEvent = { [weak self] eventID in
             guard let self else { return false }
             if self.schedule.openFromSelecta(eventID: eventID) { return true }
-            self.toast.show("Could not open the event. Check My Schedule.")
+            self.toast.show("Could not open the event. Check My Schedule.", kind: .error)
             return false
         }
         schedule.onGlanceChanged = { [weak leader] in leader?.updateScheduleGlance() }
         launcha.onOpenSettings = { [weak self] in self?.openSettingsFromLauncher() }
         clipbawdPanel.onOpenSettings = { [weak self] in self?.openSettingsFromLauncher() }
         emojja.onOpenSettings = { [weak self] in self?.openSettingsFromLauncher(page: .emojja) }
-        emojja.onToast = { [weak self] message in self?.toast.show(message) }
+        emojja.onToast = { [weak self] message in self?.toast.show(message, kind: .confirmation) }
         emojja.onPasteError = { [weak self] error in
             if error.needsAccessibility { self?.accessibility.show() }
-            self?.toast.show("Copied, not pasted: \(error.localizedDescription)")
+            self?.toast.show("Copied, not pasted: \(error.localizedDescription)", kind: .warning)
         }
         schedule.onOpenSettings = { [weak self] in self?.openSettingsFromLauncher(page: .schedule) }
         launchaModel.onCopyValue = { [weak self] value in self?.copyValue(value) }
@@ -417,16 +417,16 @@ final class AppModel {
             case .file(let file): self?.microFlow.start(file: file)
             }
         }
-        runner.onError = { [weak self] message in self?.toast.show(message) }
-        clipbawdPanel.onToast = { [weak self] message in self?.toast.show(message) }
+        runner.onError = { [weak self] message in self?.toast.show(message, kind: .error) }
+        clipbawdPanel.onToast = { [weak self] message in self?.toast.show(message, kind: .confirmation) }
         clipbawdPanel.onPasteError = { [weak self] error in
             if error.needsAccessibility { self?.accessibility.show() }
-            self?.toast.show("Copied, not pasted: \(error.localizedDescription)")
+            self?.toast.show("Copied, not pasted: \(error.localizedDescription)", kind: .warning)
         }
         clipbawdPanel.onExclude = { [weak self] source in
             guard let id = source.bundleID else { return }
             self?.update { _ = $0.clipbawd.exclude(app: id) }
-            self?.toast.show("clipbawd will never keep copies from \(source.name).")
+            self?.toast.show("clipbawd will never keep copies from \(source.name).", kind: .confirmation)
         }
         launchaModel.onOpenClipbawd = { [weak self] in self?.openClipbawd() }
         launchaModel.onOpenSchedule = { [weak self] in self?.openSchedule() }
@@ -434,11 +434,11 @@ final class AppModel {
         launchaModel.onOpenEmojja = { [weak self] in self?.openEmojja() }
         launchaModel.onFirePoppa = { [weak self] in self?.firePoppa() }
         microFlow.clipboardSnapshot = { [weak self] in self?.clipbawd.microAppSnapshot() }
-        microFlow.onToast = { [weak self] message in self?.toast.show(message) }
+        microFlow.onToast = { [weak self] message, kind in self?.toast.show(message, kind: kind) }
         toast.onOpenRunning = { [weak self] in self?.microFlow.openStatus() }
         microFlow.onStatus = { [weak self] status in self?.toast.showStatus(status) }
         microFlow.onAccessibilityNeeded = { [weak self] in self?.accessibility.show() }
-        accessibility.onGranted = { [weak self] in self?.toast.show("Accessibility is on. Try the action again.") }
+        accessibility.onGranted = { [weak self] in self?.toast.show("Accessibility is on. Try the action again.", kind: .confirmation) }
         microFlow.folderDisplay = { [weak self] in self?.microStore.displayPath ?? "the micro-apps folder" }
 
         if !store.fileExists {
@@ -455,12 +455,13 @@ final class AppModel {
         // A binding to a layout that is not in the file does nothing: say so once at launch.
         let unknownLayouts = issues.filter { $0.kind == .unknownLayout }
         if let first = unknownLayouts.first {
-            toast.show(unknownLayouts.count == 1 ? first.message : "\(first.message) And \(unknownLayouts.count - 1) more.")
+            toast.show(unknownLayouts.count == 1 ? first.message : "\(first.message) And \(unknownLayouts.count - 1) more.",
+                       kind: .warning)
         }
         store.watch { [weak self] in self?.reload() }
         microStore.watch { [weak self] previous, current in
             self?.applyMicroApps(current)
-            if let message = current.toastMessage(since: previous) { self?.toast.show(message) }
+            if let message = current.toastMessage(since: previous) { self?.toast.show(message, kind: .warning) }
         }
         launchaModel.prewarm()
         // Tests (no windows) never watch the Mac's sleep, locks or screens.
@@ -557,12 +558,12 @@ final class AppModel {
     func copyValue(_ value: String, pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
         pasteboard.setString(value, forType: .string)
-        toast.show("Copied \(value)")
+        toast.show("Copied \(value)", kind: .confirmation)
     }
 
     func copyAgentPrompt(pasteboard: NSPasteboard = .general) {
         AgentPromptSource.copy(AgentPromptSource.text(), to: pasteboard)
-        toast.show(AgentPrompt.toast)
+        toast.show(AgentPrompt.toast, kind: .confirmation)
     }
 
     // MARK: Editing (every edit writes the file atomically)
@@ -816,7 +817,7 @@ final class AppModel {
     @discardableResult
     func restoreLayout(named name: String) -> Task<Void, Never> {
         guard let layout = config.windowManagement.layout(named: name) else {
-            toast.show(WindowLayoutRules.Problem.notFound(name).description)
+            toast.show(WindowLayoutRules.Problem.notFound(name).description, kind: .warning)
             return Task {}
         }
         return Task { [windowLayouts] in _ = await windowLayouts.restore(layout) }
@@ -949,7 +950,7 @@ final class AppModel {
     func openClipbawd() {
         guard !isPaused, !isRecordingHotkey else { return }
         guard config.clipbawd.enabled else {
-            toast.show("Clipbawd is off. Turn it on in Settings › Clipbawd.")
+            toast.show("Clipbawd is off. Turn it on in Settings › Clipbawd.", kind: .warning)
             return
         }
         leader.close()
@@ -1468,7 +1469,7 @@ final class AppModel {
             return
         }
         if case .unsupported(let field, let value) = item.action {
-            toast.show("\(item.label.isEmpty ? value : item.label) (\(field) \"\(value)\") needs a newer Ting.")
+            toast.show("\(item.label.isEmpty ? value : item.label) (\(field) \"\(value)\") needs a newer Ting.", kind: .warning)
             return
         }
         let id: String? = switch item.action {
@@ -1496,7 +1497,7 @@ final class AppModel {
             } catch WindowManagementError.accessibility {
                 self?.accessibility.show()
             } catch {
-                self?.toast.show(error.localizedDescription)
+                self?.toast.show(error.localizedDescription, kind: .error)
             }
         }
     }

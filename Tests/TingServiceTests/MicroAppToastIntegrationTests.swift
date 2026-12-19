@@ -2,6 +2,7 @@
 import AppKit
 import XCTest
 import TingCore
+import BobukCore
 @testable import BobukUI
 @testable import Ting
 
@@ -10,43 +11,61 @@ import TingCore
 /// presenter keep the tests away from the screen and the person's data.
 @MainActor
 final class MicroAppToastIntegrationTests: XCTestCase {
-    /// Records what `AppModel` shows; `expire()` and `click()` stand in for the timer and the pointer.
+    /// Records what `AppModel` shows on BobukKit's own stack rules; `expire()` and `click()` stand
+    /// in for the timer and the pointer.
     final class RecordingPresenter: ToastPresenting {
         struct Toast: Equatable {
             var message: String
+            var kind: ToastKind = .confirmation
             var indicator: ToastIndicator?
             var duration: TimeInterval?
             var clickable: Bool
         }
 
         private(set) var shown: [Toast] = []
-        private(set) var isVisible = false
-        private var action: (@MainActor () -> Void)?
+        private var stack = ToastStack()
+        private var toasts: [ToastEntry.ID: Toast] = [:]
+        private var actions: [ToastEntry.ID: @MainActor () -> Void] = [:]
+        private var now: TimeInterval = 0
 
-        /// The toast on screen.
-        var current: Toast? { isVisible ? shown.last : nil }
+        var entries: [ToastEntry] { stack.entries }
+        var isVisible: Bool { !stack.isEmpty }
+        /// The newest toast on screen.
+        var current: Toast? { stack.entries.last.flatMap { toasts[$0.id] } }
 
-        func show(_ message: String, indicator: ToastIndicator?, duration: TimeInterval?, onClick: (@MainActor () -> Void)?) {
-            shown.append(Toast(message: message, indicator: indicator, duration: duration, clickable: onClick != nil))
-            action = onClick
-            isVisible = true
+        @discardableResult
+        func show(_ message: String, kind: ToastKind, indicator: ToastIndicator?, duration: TimeInterval?,
+                  onClick: (@MainActor () -> Void)?) -> ToastStack.Admission {
+            now += 1
+            let toast = Toast(message: message, kind: kind, indicator: indicator, duration: duration, clickable: onClick != nil)
+            shown.append(toast)
+            let admission = stack.push(message, kind: kind, duration: duration, at: now)
+            if case .added(let entry, _) = admission {
+                toasts[entry.id] = toast
+                actions[entry.id] = onClick
+            }
+            return admission
         }
 
         func hide() {
-            isVisible = false
-            action = nil
+            stack.removeAll()
+            actions = [:]
         }
 
-        /// The timer of a timed toast runs out.
+        /// The user comes back and every timed toast runs out.
         func expire() {
             XCTAssertNotNil(current?.duration, "a persistent toast has no timer")
-            hide()
+            now += 1
+            stack.noteInput(at: now)
+            now += 100
+            stack.expire(at: now)
         }
 
-        /// Like `ToastController`: the click hides the toast, then runs its action.
+        /// Like `ToastController`: the click hides only the newest toast, then runs its action.
         func click() {
-            guard isVisible, let action else { return }
-            hide()
+            guard let id = stack.entries.last?.id, let action = actions[id] else { return }
+            stack.remove(id: id)
+            actions[id] = nil
             action()
         }
     }
@@ -98,7 +117,7 @@ final class MicroAppToastIntegrationTests: XCTestCase {
     private let running = RecordingPresenter.Toast(message: "demo", indicator: .progress, duration: nil, clickable: true)
     private let done = RecordingPresenter.Toast(message: "demo", indicator: .success, duration: 3, clickable: false)
     private var notFound: RecordingPresenter.Toast {
-        RecordingPresenter.Toast(message: Self.missingLayout, indicator: nil, duration: 3, clickable: false)
+        RecordingPresenter.Toast(message: Self.missingLayout, kind: .warning, indicator: nil, duration: 6, clickable: false)
     }
 
     func testCapsuleReplacesAToastAndHoldsNotificationsBackUntilItHides() async throws {
@@ -173,15 +192,15 @@ final class MicroAppToastIntegrationTests: XCTestCase {
     /// The production presenter, BobukKit's `ToastController`, placed off every display: the capsule
     /// is a non-key, non-main HUD that takes the click.
     func testToastModeUsesTheNonKeyHUD() async throws {
-        let toast = ToastController(palette: .bobukAmber)
-        toast.placePanel = { panel, size in
-            panel.setFrame(CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size), display: false)
-        }
+        var environment = ToastEnvironment.live
+        // The stack stands at -30 000 pt, outside every display: ordered in, so the click reaches it.
+        environment.screenArea = { CGRect(x: -30_000, y: -30_000, width: 1440, height: 900) }
+        let toast = ToastController(palette: .bobukAmber, theme: nil, mark: nil, environment: environment)
         addTeardownBlock { @MainActor in toast.hide() }
         let (_, flow) = try makeModel("command: sleep 30\n", presenter: toast)
         flow.start(id: "demo")
         try await waitUntil { toast.isVisible }
-        let panel = try XCTUnwrap(toast.window)
+        let panel = try XCTUnwrap(toast.windows.first)
         XCTAssertEqual(panel.kind, .hud)
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.canBecomeMain)
