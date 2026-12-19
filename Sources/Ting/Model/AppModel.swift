@@ -1352,7 +1352,16 @@ final class AppModel {
             leader.setMicroApps(catalog)
             launchaModel.setMicroApps(catalog.launchaCandidates(bindings: next.items), folder: microStore.folderURL)
         }
-        if next.widga.enabled != previous.widga.enabled { syncWidgaCatalog() }
+        if next.widga.enabled != previous.widga.enabled {
+            if next.widga.enabled {
+                // Settings may already have loaded the missing folder. Reload even if
+                // creation fails so the catalog reports the filesystem error.
+                _ = widgaStore.ensureFolder()
+                refreshWidgaCatalog()
+            } else {
+                syncWidgaCatalog()
+            }
+        }
         PanelTextScale.ting.value = CGFloat(next.textScale)
         syncingTheme = true
         theme.appearance = next.appearance.choice

@@ -160,6 +160,24 @@ import TingWidga
         XCTAssertFalse(resident.isRunning)
     }
 
+    func testEnablingWidgaCreatesFolderWithSettingsAlreadyOpen() async throws {
+        _ = NSApplication.shared
+        let temp = try TemporaryDirectory()
+        defer { temp.remove() }
+        let model = AppModel(presentsWindows: false, store: ConfigStore(url: try temp.file("config.json")))
+        defer { model.widgaStore.stopWatching() }
+        let folder = model.widgaStore.folderURL
+        model.showWidgetCatalog(true)
+        await model.widgaStore.pendingReload?.value
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+
+        model.update { $0.widga.enabled = true }
+        await model.widgaStore.pendingReload?.value
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        let catalog = try XCTUnwrap(model.widgaCatalog)
+        XCTAssertTrue(catalog.issues.isEmpty)
+    }
+
     func testWidgaSettingStartsResidentAndSendsPerWidgetSwitches() async throws {
         _ = NSApplication.shared
         let temp = try TemporaryDirectory()

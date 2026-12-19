@@ -97,12 +97,17 @@ import TingWidga
         onChange = nil
     }
 
-    func openFolder() -> String? {
+    func ensureFolder() -> String? {
         do {
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
         } catch {
             return "Cannot create \(displayPath): \(error.localizedDescription)"
         }
+        return nil
+    }
+
+    func openFolder() -> String? {
+        if let error = ensureFolder() { return error }
         return NSWorkspace.shared.open(folderURL) ? nil : "Cannot open \(displayPath) in Finder."
     }
 
