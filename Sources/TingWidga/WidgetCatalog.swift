@@ -21,6 +21,7 @@ public struct WidgetCatalog: Equatable, Sendable {
     }
 
     public let folder: URL
+    package private(set) var linkTargets: Set<URL> = []
     public let entries: [Entry]
     public let layout: WidgetLayout?
     public private(set) var layoutYAML: String? = nil
@@ -41,17 +42,22 @@ public struct WidgetCatalog: Equatable, Sendable {
         let fileManager = FileManager.default
         let contents: [URL]
         do {
-            contents = try fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+            contents = try fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
                                                            options: .skipsHiddenFiles)
         } catch {
             let issue = Issue(line: nil, message: "Cannot open widget folder \(folder.path): \(error.localizedDescription)")
             return Self(folder: folder, entries: [], layout: nil, folderIssue: issue, layoutIssue: nil)
         }
-        let files = contents
-            .filter { $0.pathExtension == "yaml" && $0.lastPathComponent != "layout.yaml"
-                && $0.lastPathComponent != "styles.yaml"
-                && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        var targets = Set<URL>()
+        let files = contents.filter { file in
+            guard file.pathExtension == "yaml",
+                  let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+            if info.isSymbolicLink == true {
+                // readFile checks the opened target, including after a concurrent replacement.
+                targets.insert(file.resolvingSymlinksInPath())
+            } else if info.isRegularFile != true { return false }
+            return file.lastPathComponent != "layout.yaml" && file.lastPathComponent != "styles.yaml"
+        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
 
         var styles = WidgetStyles()
         var stylesIssue: Issue?
@@ -110,7 +116,7 @@ public struct WidgetCatalog: Equatable, Sendable {
         let entries = parsed.map { file, definition, issue in
             Entry(file: file, definition: definition, issue: issue, owners: definition.flatMap { owners[$0.id] } ?? [])
         }
-        return Self(folder: folder, entries: entries, layout: layout, layoutYAML: layoutYAML,
+        return Self(folder: folder, linkTargets: targets, entries: entries, layout: layout, layoutYAML: layoutYAML,
                     stylesIssue: stylesIssue, folderIssue: nil, layoutIssue: layoutIssue)
     }
 

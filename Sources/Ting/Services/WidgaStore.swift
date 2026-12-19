@@ -23,6 +23,7 @@ import TingWidga
     private var directoryID: DirectoryID?
     private var parentWatcher: FileWatcher?
     private var folderWatcher: FileWatcher?
+    private var linkWatchers: [URL: FileWatcher] = [:]
     private(set) var pendingReload: Task<Void, Never>?
     private var microFolderIssue: String?
     private var microIDs: Set<String> = []
@@ -90,6 +91,8 @@ import TingWidga
         folderWatcher?.stop()
         parentWatcher = nil
         folderWatcher = nil
+        linkWatchers.values.forEach { $0.stop() }
+        linkWatchers.removeAll()
         directoryID = nil
         onChange = nil
     }
@@ -128,6 +131,13 @@ import TingWidga
             }.value
             guard let self, !Task.isCancelled else { return }
             pendingReload = nil
+            // The folder watcher skips symlinks. Watch each distinct target across atomic saves.
+            for url in linkWatchers.keys where !updated.linkTargets.contains(url) {
+                linkWatchers.removeValue(forKey: url)?.stop()
+            }
+            for url in updated.linkTargets where linkWatchers[url] == nil {
+                linkWatchers[url] = FileWatcher(url: url) { [weak self] in self?.scheduleReload() }
+            }
             guard updated != catalog else { return }
             catalog = updated
             onChange?(updated)

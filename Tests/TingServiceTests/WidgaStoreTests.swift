@@ -53,6 +53,35 @@ final class WidgaStoreTests: XCTestCase {
         XCTAssertNil(store.catalog)
     }
 
+    func testLinkedBlockFollowsEditsAndAtomicReplacement() async throws {
+        let config = try temporaryConfig()
+        let store = WidgaStore(configURL: config, environment: [:])
+        defer { store.stopWatching() }
+        let folder = store.folderURL
+        let target = config.deletingLastPathComponent().appendingPathComponent("source.yaml")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("clock.yaml"), withDestinationURL: target)
+        try "format: ting.widga.layer/1\nwidgets:\n  - id: status\n    relativeTo: screen:top\n    anchor: top\n    content: [clock]\n"
+            .write(to: folder.appendingPathComponent("layout.yaml"), atomically: true, encoding: .utf8)
+        func save(_ name: String, atomic: Bool) throws {
+            try "format: ting.widga.block/1\nid: clock\ndescription: \(name)\nsource:\n  system: clock\nview:\n  text: \"{time}\"\n"
+                .write(to: target, atomically: atomic, encoding: .utf8)
+        }
+        try save("First", atomic: true)
+        let edited = expectation(description: "edit target in place")
+        let replaced = expectation(description: "replace target")
+        store.watch(microIDs: []) { catalog in
+            if catalog.entries.first?.definition?.description == "Second" { edited.fulfill() }
+            if catalog.entries.first?.definition?.description == "Third" { replaced.fulfill() }
+        }
+        await store.pendingReload?.value
+        XCTAssertEqual(store.catalog?.entries.first?.isPlaced, true)
+        try save("Second", atomic: false)
+        await fulfillment(of: [edited], timeout: 3)
+        try save("Third", atomic: true)
+        await fulfillment(of: [replaced], timeout: 3)
+    }
+
     func testMicroChangesOnlyReloadAffectedConsumers() async throws {
         let store = WidgaStore(configURL: try temporaryConfig(), environment: [:])
         defer { store.stopWatching() }
