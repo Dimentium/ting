@@ -74,6 +74,7 @@ package enum SwiftProgram {
     }
 
     package static func compile(_ code: String, timeout: TimeInterval, appID: String? = nil, cache: URL? = nil,
+                                inheritSession: Bool = false,
                                 toolsInstalled: @Sendable () async -> Bool = { await MicroAppRunner.hasCommandLineTools() }) async throws -> URL {
         let deadline = Date().addingTimeInterval(timeout)
         func remaining() throws -> TimeInterval {
@@ -146,11 +147,12 @@ package enum SwiftProgram {
         let source = staging.appendingPathComponent("main.swift")
         let built = staging.appendingPathComponent("ting-swift")
         try SafeFile.write(Data(code.utf8), to: source)
-        let request = ChildProcessRequest(executable: "/usr/bin/swiftc",
+        var request = ChildProcessRequest(executable: "/usr/bin/swiftc",
             arguments: ["-O", "-module-name", "TingMicro", "main.swift", "-o", built.path],
             environment: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(),
                           "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8"],
             workingDirectory: staging.path, timeLimit: try remaining(), outputLimit: 65536)
+        request.inheritSession = inheritSession
         let result = await ChildProcess.run(request)
         switch result.end {
         case .cancelled: throw CancellationError()

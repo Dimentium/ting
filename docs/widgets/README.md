@@ -122,7 +122,8 @@ unsubscribe stops the process group. Streams reconnect after 1, 2, 4, 8,
 Closing the control pipe or losing the parent stops the resident.
 After an abnormal exit [Ting](../../Sources/Ting/Services/WidgetResident.swift)
 cleans up process groups in the resident’s macOS session before recovery.
-Finite steps use Ting’s regular runner, which cancels their process groups on
-timeout, unsubscribe and orderly shutdown. These groups start separate sessions
-and can outlive a hard crash of the resident. Ting retries
+Finite programs, streams and Swift compilers each lead a separate process
+group in that session. Cancelling one job leaves other groups running.
+Crash cleanup requires Ting to stay alive and cannot reach programs that
+explicitly create a new session. Ting retries
 after 1, 2 and 4 seconds, up to three times per minute. Use **Reload** to retry.

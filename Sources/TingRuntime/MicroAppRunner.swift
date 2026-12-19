@@ -241,6 +241,8 @@ package struct MicroAppRunner: Sendable {
     package var outputLimit: Int = MicroAppRunRules.outputLimit
     /// Scheduled callers must distinguish a compiler timeout from a running program's timeout.
     package var distinguishBuildTimeout = false
+    /// Only for a supervisor that has already isolated its session.
+    package var inheritSession = false
     /// Runs a command step as `shell -c command`.
     package var shell = "/bin/sh"
     /// Reads `${keychain.SERVICE}`.
@@ -622,6 +624,7 @@ struct MicroAppPipeline: Sendable {
             let executable: URL
             do {
                 executable = try await SwiftProgram.compile(code, timeout: budget.seconds, appID: rootID,
+                                                            inheritSession: runner.inheritSession,
                                                             toolsInstalled: runner.commandLineToolsInstalled)
             } catch SwiftProgram.Failure.missingTools {
                 throw MicroAppStepError(reason: .toolNotFound("swiftc (install Xcode or run `xcode-select --install` in Terminal)"))
@@ -802,11 +805,12 @@ struct MicroAppPipeline: Sendable {
         }
         for field in step.params { extra[MicroApp.environmentName(for: field.name)] = params[field.name] ?? "" }
         for field in step.env { extra[field.name] = try render(field.value, input: input) }
-        let request = ChildProcessRequest(
+        var request = ChildProcessRequest(
             executable: executable, arguments: arguments,
             environment: MicroAppRunRules.environment(base: base, path: path, params: app.params, values: params, extra: extra),
             workingDirectory: runner.workingDirectory, stdin: source == nil ? input : Data(), timeLimit: budget.seconds,
             outputLimit: runner.outputLimit, stdinSource: source, onStdout: { output.write($0) })
+        request.inheritSession = runner.inheritSession
         let outcome = await ChildProcess.run(request)
         var error = MicroAppStepError(reason: .cancelled,
                                       message: MicroAppRunRules.text(outcome.stderr, cut: outcome.stderrCut),

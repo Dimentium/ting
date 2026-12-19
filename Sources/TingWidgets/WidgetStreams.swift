@@ -33,7 +33,8 @@ import TingWidga
                     var executable: URL?
                     if case .swift(let code) = app.steps.first?.action {
                         do {
-                            executable = try await SwiftProgram.compile(code, timeout: app.timeLimit, appID: app.id)
+                            executable = try await SwiftProgram.compile(code, timeout: app.timeLimit, appID: app.id,
+                                                                        inheritSession: true)
                         } catch {
                             guard !Task.isCancelled else { return }
                             let category: WidgetRuntimeState

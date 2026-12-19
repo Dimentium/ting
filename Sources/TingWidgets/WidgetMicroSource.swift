@@ -18,6 +18,7 @@ struct WidgetMicroSource: Sendable {
         try Task.checkCancellation()
         var runner = MicroAppRunner()
         runner.distinguishBuildTimeout = true
+        runner.inheritSession = true
         // Supplying both avoids a login shell even on the first update.
         runner.path = { WidgetStreamProcess.path }
         runner.environment = ["HOME": NSHomeDirectory()]

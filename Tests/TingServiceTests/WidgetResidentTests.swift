@@ -38,6 +38,7 @@ import TingWidga
         input: none
         command: |
           \(finite ? "trap '' TERM" : "")
+          echo $PPID > '\(pidFile.path).parent'
           echo $$ > '\(pidFile.path)'
           exec /bin/sleep 10
         """
@@ -117,25 +118,46 @@ import TingWidga
     }
 
     func testCrashStopsStreamBeforeRecovery() async throws {
+        try await checkCrashCleanup(finite: false)
+    }
+
+    func testCrashStopsFiniteProgramBeforeRecovery() async throws {
+        try await checkCrashCleanup(finite: true)
+    }
+
+    private func checkCrashCleanup(finite: Bool) async throws {
         let temp = try TemporaryDirectory()
         defer { temp.remove() }
         let resident = WidgetResident()
         defer { resident.stop() }
         let exited = expectation(description: "resident exited")
         resident.onExit = { _ in exited.fulfill() }
-        let pidFile = try startProgram(in: temp, resident: resident).pid
-        for _ in 0..<200 where !FileManager.default.fileExists(atPath: pidFile.path) {
-            try await Task.sleep(for: .milliseconds(20))
+        let file = try startProgram(in: temp, resident: resident, finite: finite).pid
+        func readPID(_ url: URL) -> pid_t? {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            return pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        let pid = try XCTUnwrap(pid_t(String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
-        let session = getsid(pid)
-        guard session > 1, session != getsid(0), session != pid, getsid(session) == session else {
+        for _ in 0..<200 where readPID(file) == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let pid = try XCTUnwrap(readPID(file))
+        let parent = try XCTUnwrap(readPID(file.appendingPathExtension("parent")))
+        guard parent > 1, parent != getsid(0), parent != pid, getsid(parent) == parent else {
             return XCTFail("Missing isolated resident session")
         }
-        XCTAssertEqual(kill(session, SIGKILL), 0)
+        XCTAssertEqual(kill(parent, SIGKILL), 0)
         await fulfillment(of: [exited], timeout: 3)
-        for _ in 0..<50 where kill(pid, 0) == 0 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(kill(pid, 0), -1)
+        resident.onExit = nil
+        // Restart immediately to exercise a tighter window than the normal recovery delay.
+        _ = try startProgram(in: temp, resident: resident, finite: finite)
+        for _ in 0..<200 where readPID(file) == nil || readPID(file) == pid {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let replacement = try XCTUnwrap(readPID(file))
+        XCTAssertNotEqual(replacement, pid)
+        XCTAssertEqual(kill(replacement, 0), 0)
+        XCTAssertEqual(kill(pid, 0), -1, "Previous job survived until its replacement started")
+        resident.stop()
+        for _ in 0..<150 where resident.isRunning { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(resident.isRunning)
     }
 
     func testWidgaSettingStartsResidentAndSendsPerWidgetSwitches() async throws {

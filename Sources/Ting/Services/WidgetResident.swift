@@ -98,7 +98,7 @@ import TingWidga
         }
     }
 
-    /// Each stream owns a separate process group. Its session survives the
+    /// Each source program owns a separate process group. Its session survives the
     /// resident, so it also covers grandchildren whose parent is now launchd.
     private nonisolated static func stopSession(_ session: pid_t) {
         guard session > 1, session != getsid(0) else { return }
