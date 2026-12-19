@@ -319,6 +319,7 @@ extension TingPanel {
         case .chatta: "sparkles"
         case .emojja: "face.smiling"
         case .windows: "macwindow.on.rectangle"
+        case .poppa: "party.popper"
         }
     }
 }

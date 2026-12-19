@@ -1,4 +1,5 @@
-// Settings › Emojja: the hotkey and the skin tone of the emoji and symbols picker.
+// Settings › Emojja & Poppa: the emoji and symbols picker's hotkey, the one skin tone of every emoji Ting shows,
+// then Poppa's confetti.
 import SwiftUI
 import TingCore
 
@@ -14,10 +15,11 @@ struct EmojjaSettingsView: View {
                         Text("\(tone.sample)  \(tone.title)").tag(tone)
                     }
                 }
-                Text("For emoji of people and hands.")
+                Text("For emoji of people and hands, in emojja and in Poppa's emoji sets.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { SettingsSectionTitle("Emojja") }
             .id("emojja")
+            PoppaSettingsSections()
         }
         .tingSettingsForm()
     }

@@ -18,6 +18,7 @@ final class HotkeyService {
         case emojja
         case schedule
         case windowSwitch
+        case poppa
         case application(Int)
         case micro(Int)
         case window(Int)
@@ -46,6 +47,7 @@ final class HotkeyService {
             case .emojja: self = .emojja
             case .schedule: self = .schedule
             case .windowSwitch: self = .windowSwitch
+            case .poppa: self = .poppa
             }
         }
 
@@ -56,6 +58,7 @@ final class HotkeyService {
             case .emojja: Self.clipbawdID + 3
             case .schedule: Self.clipbawdID + 4
             case .windowSwitch: Self.clipbawdID + 5
+            case .poppa: Self.clipbawdID + 6
             case .leader: 1
             case .launcha: 2
             case .clipbawd: Self.clipbawdID
@@ -78,6 +81,7 @@ final class HotkeyService {
             case Self.clipbawdID + 3: self = .emojja
             case Self.clipbawdID + 4: self = .schedule
             case Self.clipbawdID + 5: self = .windowSwitch
+            case Self.clipbawdID + 6: self = .poppa
             case Self.layoutBase..<Self.clipbawdID: self = .layout(Int(rawValue - Self.layoutBase))
             case Self.microBase..<Self.layoutBase: self = .micro(Int(rawValue - Self.microBase))
             case Self.windowBase..<Self.microBase: self = .window(Int(rawValue - Self.windowBase))
@@ -95,6 +99,7 @@ final class HotkeyService {
             case .emojja: "open emojja"
             case .schedule: "open My Schedule"
             case .windowSwitch: "open Switch Window"
+            case .poppa: "fire Poppa"
             case .application: "open an application"
             case .micro: "start a micro-app"
             case .quicklink: "open a quicklink"
@@ -177,6 +182,7 @@ final class HotkeyService {
             case .emojja: role = "emojja"
             case .schedule: role = "My Schedule"
             case .windowSwitch: role = "Switch Window"
+            case .poppa: role = "Poppa"
             case .application: role = "another application"
             case .micro: role = "another micro-app"
             case .quicklink: role = "another quicklink"
@@ -185,10 +191,10 @@ final class HotkeyService {
             }
             return refuse(slot, "\(hotkey.display) is already used for \(role).")
         }
-        // Application, micro-app, window, layout and quicklink shortcuts run once per hold; the leaders see Carbon's repeats.
+        // Application, micro-app, window, layout and quicklink shortcuts and Poppa run once per hold; the leaders see Carbon's repeats.
         let repeats: Bool
         switch slot {
-        case .application, .micro, .window, .layout, .quicklink: repeats = false
+        case .application, .micro, .window, .layout, .quicklink, .poppa: repeats = false
         case .leader, .alternateLeader, .launcha, .clipbawd, .chatta, .emojja, .schedule, .windowSwitch: repeats = true
         }
         center.register(hotkey, id: slot.rawValue, repeats: repeats,

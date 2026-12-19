@@ -212,7 +212,7 @@ private extension SettingsPage {
         case .schedule: "Upcoming events, availability and calendar selection."
         case .clipbawd: "Choose what to keep and when to forget it."
         case .chatta: "Talk to a local ACP agent or let it configure Ting."
-        case .emojja: "Pick emoji and symbols and paste them where you type."
+        case .emojja: "Pick emoji and symbols to paste, and fire confetti."
         case .microApps: "Your tools, diagnostics and permissions."
         case .advanced: "Configuration files and backups."
         }

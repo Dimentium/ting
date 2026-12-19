@@ -5,6 +5,8 @@ public enum TingPanel: String, Equatable, Sendable, Codable, CaseIterable {
     case launcha, clipbawd, schedule, chatta, emojja
     /// Switch Window: search and switch the open windows. An older Ting keeps it as unsupported.
     case windows
+    /// Poppa: not a window, a burst of confetti over the screens. An older Ting keeps it as unsupported.
+    case poppa
 }
 
 /// One binding: a key and what it does.
@@ -18,7 +20,7 @@ public struct Item: Equatable, Sendable, Codable {
         case url(String)
         /// A micro-app id, e.g. "format-json". The micro-app does not have to be loaded.
         case micro(String)
-        /// A Ting window: launcha, clipbawd, schedule, chatta, emojja or windows (Switch Window).
+        /// A Ting window: launcha, clipbawd, schedule, chatta, emojja or windows (Switch Window), or poppa (confetti).
         case open(TingPanel)
         /// Move or resize the focused macOS window.
         case window(WindowCommand)
@@ -740,7 +742,7 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
 /// "appearance", "launchAtLogin", "showMenuBarIcon", "showPanelHeader", "textScale", "playSound", "extendedKeys",
 /// "sound", "soundVolume", "wakeSoundOutput", "launcha" (`LaunchaSettings`), "clipbawd" (`ClipbawdSettings`),
 /// "microApps" (`MicroAppsSettings`), "schedule" (`ScheduleSettings`), "chatta" (`ChattaSettings`),
-/// "emojja" (`EmojjaSettings`), "windowSwitch" (`WindowSwitchSettings`), "windowManagement" (`WindowManagementSettings`, with its "layouts"), "appHotkeys", "appHotkeysToggle", "microHotkeys", "microIcons", "items".
+/// "emojja" (`EmojjaSettings`), "poppa" (`PoppaSettings`), "windowSwitch" (`WindowSwitchSettings`), "windowManagement" (`WindowManagementSettings`, with its "layouts"), "appHotkeys", "appHotkeysToggle", "microHotkeys", "microIcons", "items".
 /// Every key is optional when decoding; a missing key takes the default below.
 public struct Config: Equatable, Sendable, Codable {
     public static let currentVersion = 1
@@ -794,6 +796,8 @@ public struct Config: Equatable, Sendable, Codable {
     public var chatta: ChattaSettings = ChattaSettings()
     /// Emojja settings. Older files without "emojja" get the defaults.
     public var emojja: EmojjaSettings = EmojjaSettings()
+    /// Poppa settings. Older files without "poppa" get the defaults.
+    public var poppa: PoppaSettings = PoppaSettings()
     /// Switch Window settings. Older files without "windowSwitch" get the defaults.
     public var windowSwitch: WindowSwitchSettings = WindowSwitchSettings()
     /// Focused-window commands, gaps and direct hotkeys. Older files get the defaults.
@@ -833,7 +837,7 @@ public struct Config: Equatable, Sendable, Codable {
     private enum ConfigCodingKeys: String, CodingKey {
         case version, leader, alternateLeader, showDelay, unknownKey, appearance, theme
         case launchAtLogin, showMenuBarIcon, showPanelHeader, textScale, playSound, sound, soundVolume, wakeSoundOutput, extendedKeys
-        case launcha, clipbawd, microApps, schedule, chatta, emojja, windowSwitch, windowManagement
+        case launcha, clipbawd, microApps, schedule, chatta, emojja, poppa, windowSwitch, windowManagement
         case appHotkeys, appHotkeysToggle, microHotkeys, microIcons, quicklinks, items
     }
 
@@ -864,6 +868,7 @@ public struct Config: Equatable, Sendable, Codable {
         schedule = try container.decodeIfPresent(ScheduleSettings.self, forKey: .schedule) ?? defaults.schedule
         chatta = try container.decodeIfPresent(ChattaSettings.self, forKey: .chatta) ?? defaults.chatta
         emojja = try container.decodeIfPresent(EmojjaSettings.self, forKey: .emojja) ?? defaults.emojja
+        poppa = try container.decodeIfPresent(PoppaSettings.self, forKey: .poppa) ?? defaults.poppa
         windowSwitch = try container.decodeIfPresent(WindowSwitchSettings.self, forKey: .windowSwitch) ?? defaults.windowSwitch
         windowManagement = try container.decodeIfPresent(WindowManagementSettings.self, forKey: .windowManagement)
             ?? defaults.windowManagement
@@ -903,6 +908,7 @@ public struct Config: Equatable, Sendable, Codable {
         try container.encode(schedule, forKey: .schedule)
         try container.encode(chatta, forKey: .chatta)
         try container.encode(emojja, forKey: .emojja)
+        try container.encode(poppa, forKey: .poppa)
         try container.encode(windowSwitch, forKey: .windowSwitch)
         try container.encode(windowManagement, forKey: .windowManagement)
         try container.encode(appHotkeys, forKey: .appHotkeys)
@@ -1015,6 +1021,10 @@ public struct ConfigIssue: Equatable, Sendable {
         case invalidWindowSwitchHotkey
         /// The Switch Window hotkey conflicts with another reserved launcher hotkey.
         case windowSwitchHotkeyConflict
+        /// The Poppa hotkey is not `isValid`.
+        case invalidPoppaHotkey
+        /// The Poppa hotkey conflicts with another reserved launcher hotkey.
+        case poppaHotkeyConflict
         /// The My Schedule hotkey is not `isValid`.
         case invalidScheduleHotkey
         /// The My Schedule hotkey conflicts with another reserved launcher hotkey.

@@ -294,6 +294,8 @@ private struct ResultRow: View {
                     Image(systemName: "sparkles").scaledFont(size: 16).foregroundStyle(Color.tingAmber).frame(width: 24, height: 24)
                 } else if case .emojja = row.kind {
                     Image(systemName: "face.smiling").scaledFont(size: 16).foregroundStyle(Color.tingAmber).frame(width: 24, height: 24)
+                } else if case .poppa = row.kind {
+                    Image(systemName: TingPanel.poppa.symbol).scaledFont(size: 16).foregroundStyle(Color.tingAmber).frame(width: 24, height: 24)
                 } else if case .windowSwitch = row.kind {
                     Image(systemName: TingPanel.windows.symbol).scaledFont(size: 16).foregroundStyle(Color.tingAmber).frame(width: 24, height: 24)
                 } else if case .window(let window) = row.kind {
@@ -395,6 +397,7 @@ private struct ResultRow: View {
         if case .chatta = row.kind { return "Open Chatta agent chat" }
         if row.isSettingsPane { return "Open \(row.name) in System Settings" }
         if case .emojja = row.kind { return "Open Emojja emoji and symbols" }
+        if case .poppa = row.kind { return "Fire Poppa confetti" }
         if case .windowSwitch = row.kind { return "Open Switch Window" }
         if row.isWindow { return "Switch to \(row.name) in \(row.detail)" }
         return row.isApp ? row.name : row.url?.path ?? row.name
@@ -411,6 +414,7 @@ private struct ResultRow: View {
         case .schedule: "My Schedule, calendar events and availability"
         case .chatta: "Chatta, AI agent chat"
         case .emojja: "Emojja, emoji and symbols"
+        case .poppa: "Poppa, confetti"
         case .windowSwitch: "Switch Window, open windows"
         case .window(let window): window.isOnOtherSpace ? "\(window.appName), on another Space" : "\(row.name), window of \(row.detail)"
         case .lowkeySite: "\(row.name), lowkey site. \(row.detail)"
@@ -430,6 +434,7 @@ private struct ResultRow: View {
         case .schedule: "Opens upcoming calendar events and availability"
         case .chatta: "Opens Chatta agent chat"
         case .emojja: "Opens the emoji and symbols picker"
+        case .poppa: "Fires confetti over the screen"
         case .windowSwitch: "Lists the open windows to switch to"
         case .window: "Switches to the window"
         case .lowkeySite: "Opens the site in its lowkey profile"

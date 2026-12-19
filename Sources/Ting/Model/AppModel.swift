@@ -25,6 +25,7 @@ final class AppModel {
     private(set) var clipbawdHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var chattaHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var emojjaHotkeyStatus: HotkeyService.Status = .inactive
+    private(set) var poppaHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var scheduleHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var windowSwitchHotkeyStatus: HotkeyService.Status = .inactive
     private(set) var windowHotkeyStatuses: [WindowCommand: HotkeyService.Status] = [:]
@@ -83,6 +84,8 @@ final class AppModel {
     @ObservationIgnored let schedule: ScheduleController
     /// The emoji and symbols picker.
     @ObservationIgnored let emojja: EmojjaController
+    /// Confetti over the screens.
+    @ObservationIgnored let poppa: PoppaShow
     /// Switch Window: the open windows of other apps.
     @ObservationIgnored let windowSwitch: WindowSwitchController
     @ObservationIgnored private(set) lazy var chatta = ChattaController(
@@ -128,7 +131,7 @@ final class AppModel {
          clipbawd: ClipbawdHistory? = nil, theme: ThemeStore? = nil, windowManager: WindowManaging? = nil,
          scheduleService: (any ScheduleServing)? = nil, extendedKeys: (() -> ExtendedKeySource?)? = nil,
          openWindows: OpenWindowsSource? = nil, accessibilityCheck: (() -> Bool)? = nil,
-         layoutService: WindowLayoutService? = nil, openAIChat: OpenAIChatSession? = nil) {
+         layoutService: WindowLayoutService? = nil, openAIChat: OpenAIChatSession? = nil, poppa: PoppaShow? = nil) {
         self.presentsWindows = presentsWindows
         openAIChatSession = openAIChat
         // Tests (no windows) never read the keyboards or ask for Input Monitoring.
@@ -163,6 +166,7 @@ final class AppModel {
         // Tests (no windows) keep the recently used in memory only.
         emojja = EmojjaController(presentsWindow: presentsWindows,
                                   recentsURL: presentsWindows ? AppPaths.ting(environment: environment).dataFile("emojja-recent.json") : nil)
+        self.poppa = poppa ?? PoppaShow(presentsWindow: presentsWindows)
         let previewSchedule = scheduleService == nil && presentsWindows ? SchedulePreview.service() : nil
         let resolvedScheduleService = scheduleService ?? previewSchedule
             ?? (presentsWindows ? EventKitScheduleService() : ScheduleUnavailableService())
@@ -242,7 +246,7 @@ final class AppModel {
     /// The menu-bar item shows its problem mark.
     var needsAttention: Bool {
         configError != nil || hotkeyProblem != nil || launchaHotkeyProblem != nil || clipbawdHotkeyProblem != nil
-            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil || windowSwitchHotkeyProblem != nil
+            || chattaHotkeyProblem != nil || emojjaHotkeyProblem != nil || poppaHotkeyProblem != nil || windowSwitchHotkeyProblem != nil
             || scheduleHotkeyProblem != nil || !microAppIssues.isEmpty
             || !launcha.chrome.appShortcutProblems.isEmpty || !microHotkeyProblems.isEmpty || !quicklinkHotkeyProblems.isEmpty
             || windowHotkeyStatuses.values.contains { if case .failed = $0 { true } else { false } }
@@ -313,6 +317,17 @@ final class AppModel {
         }
     }
 
+    /// Why the Poppa hotkey does not work: invalid, the same as another Ting key, or taken.
+    var poppaHotkeyProblem: String? {
+        if let issue = issues.first(where: { $0.kind == .invalidPoppaHotkey || $0.kind == .poppaHotkeyConflict }) {
+            return issue.message
+        }
+        switch poppaHotkeyStatus {
+        case .failed(let reason): return reason
+        case .inactive, .active: return nil
+        }
+    }
+
     /// Why the Switch Window hotkey does not work: invalid, the same as another Ting key, or taken.
     var windowSwitchHotkeyProblem: String? {
         if let issue = issues.first(where: { $0.kind == .invalidWindowSwitchHotkey || $0.kind == .windowSwitchHotkeyConflict }) {
@@ -346,6 +361,7 @@ final class AppModel {
             case .clipbawd: self?.clipbawdHotkeyStatus = status
             case .chatta: self?.chattaHotkeyStatus = status
             case .emojja: self?.emojjaHotkeyStatus = status
+            case .poppa: self?.poppaHotkeyStatus = status
             case .schedule: self?.scheduleHotkeyStatus = status
             case .windowSwitch: self?.windowSwitchHotkeyStatus = status
             case .application: self?.refreshAppShortcutProblems()
@@ -412,6 +428,7 @@ final class AppModel {
         launchaModel.onOpenSchedule = { [weak self] in self?.openSchedule() }
         launchaModel.onOpenChatta = { [weak self] in self?.openChatta() }
         launchaModel.onOpenEmojja = { [weak self] in self?.openEmojja() }
+        launchaModel.onFirePoppa = { [weak self] in self?.firePoppa() }
         microFlow.clipboardSnapshot = { [weak self] in self?.clipbawd.microAppSnapshot() }
         microFlow.onToast = { [weak self] message in self?.toast.show(message) }
         microFlow.onAccessibilityNeeded = { [weak self] in self?.accessibility.show() }
@@ -666,6 +683,11 @@ final class AppModel {
     /// nil removes the emojja hotkey.
     func setEmojjaHotkey(_ hotkey: Hotkey?) {
         update { $0.emojja.hotkey = hotkey }
+    }
+
+    /// nil removes the Poppa hotkey.
+    func setPoppaHotkey(_ hotkey: Hotkey?) {
+        update { $0.poppa.hotkey = hotkey }
     }
 
     /// nil removes the Switch Window hotkey.
@@ -952,6 +974,17 @@ final class AppModel {
         emojja.open()
     }
 
+    /// A burst of confetti. It takes no keys or clicks, so open panels stay open.
+    func firePoppa() {
+        guard !isPaused, !isRecordingHotkey else { return }
+        previewPoppa(config.poppa)
+    }
+
+    /// A burst with these settings, for Settings' Preview; emoji take Emojja's skin tone.
+    func previewPoppa(_ settings: PoppaSettings) {
+        poppa.fire(settings, skinTone: config.emojja.skinTone)
+    }
+
     /// Switch Window: the list of open windows.
     func openWindowSwitch() {
         guard !isPaused, !isRecordingHotkey else { return }
@@ -1130,6 +1163,7 @@ final class AppModel {
         launchaModel.scheduleEnabled = true
         launchaModel.chattaEnabled = true
         launchaModel.emojjaEnabled = true
+        launchaModel.poppaEnabled = true
         launchaModel.windowSwitchEnabled = true
         windowSwitch.configure(next)
         clipbawd.configure(next.clipbawd)
@@ -1188,6 +1222,7 @@ final class AppModel {
         clipbawdHotkeyStatus = hotkeys.status(.clipbawd)
         chattaHotkeyStatus = hotkeys.status(.chatta)
         emojjaHotkeyStatus = hotkeys.status(.emojja)
+        poppaHotkeyStatus = hotkeys.status(.poppa)
         scheduleHotkeyStatus = hotkeys.status(.schedule)
         windowSwitchHotkeyStatus = hotkeys.status(.windowSwitch)
     }
@@ -1203,7 +1238,7 @@ final class AppModel {
         case .emojja: emojjaKey.release()
         case .schedule: scheduleKey.release()
         case .windowSwitch: windowSwitchKey.release()
-        case .application, .micro, .window, .layout, .quicklink: break
+        case .application, .micro, .window, .layout, .quicklink, .poppa: break
         }
     }
 
@@ -1326,6 +1361,7 @@ final class AppModel {
             schedule.close()
             windowSwitch.close()
             emojja.toggle()
+        case .poppa: firePoppa()
         case .schedule:
             guard !isPaused, !isRecordingHotkey,
                   scheduleKey.press(at: time, menuOpen: false, menuOpenAtRoot: false) != .ignored else { return }
@@ -1411,6 +1447,7 @@ final class AppModel {
                 case .schedule: self?.openSchedule()
                 case .chatta: self?.openChatta()
                 case .emojja: self?.openEmojja()
+                case .poppa: self?.firePoppa()
                 case .windows: self?.openWindowSwitch()
                 }
             }

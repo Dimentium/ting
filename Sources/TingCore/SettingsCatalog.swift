@@ -13,7 +13,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .schedule: "My Schedule"
         case .clipbawd: "Clipbawd"
         case .chatta: "Chatta"
-        case .emojja: "Emojja"
+        case .emojja: "Emojja & Poppa"
         case .microApps: "Micro-apps"
         case .advanced: "Advanced"
         }
@@ -52,6 +52,7 @@ public enum SettingsCatalog {
         .init(id: "activation", page: .activation, title: "Leader keys and menu delay", keywords: "activation second alternate unknown shake close shortcut hotkey"),
         .init(id: "extended-keys", page: .activation, title: "Extended key capture (HID)", keywords: "stop again undo cut copy paste find f21 f22 f23 f24 hid input monitoring karabiner special extra keyboard keys"),
         .init(id: "emojja", page: .emojja, title: "Emojja emoji picker", keywords: "emoji emojis symbols smiley picker skin tone hotkey characters"),
+        .init(id: "poppa", page: .emojja, title: "Poppa confetti", keywords: "confetti party popper celebrate celebration burst cannon emoji sets palette colors gravity spread hotkey screen display monitor skin tone reduce motion"),
         .init(id: "launcha", page: .activation, title: "launcha", keywords: "hotkey double tap interval calculator converter units dates protected folders desktop documents downloads icloud drive cloud search access rank ranking frequent usage switch switching running open apps windows window titles fuzzy system settings preferences panes wifi bluetooth sound shortcuts automation app shortcut hide toggle second press keyboard layout russian ukrainian cyrillic wrong language files"),
         .init(id: "launcha-ignore", page: .activation, title: "Ignored files", keywords: "launcha file search ignore exclude skip hide patterns glob node_modules pycache gitignore global excludesfile git repository folders"),
         .init(id: "bindings", page: .bindings, title: "Bindings and app shortcuts", keywords: "sequence group application key url open direct hotkey conflict window resize move"),

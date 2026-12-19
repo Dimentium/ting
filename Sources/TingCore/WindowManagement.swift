@@ -165,6 +165,7 @@ public enum WindowShortcutRules {
         case emojja
         case schedule
         case windowSwitch
+        case poppa
         case window(String)
         /// The name of the layout that holds the key.
         case layout(String)
@@ -183,6 +184,7 @@ public enum WindowShortcutRules {
             case .emojja: "This key is reserved for emojja. Choose another shortcut."
             case .schedule: "This key is reserved for My Schedule. Choose another shortcut."
             case .windowSwitch: "This key is reserved for Switch Window. Choose another shortcut."
+            case .poppa: "This key is reserved for Poppa. Choose another shortcut."
             case .window(let name): "This key already runs \(name). Choose another shortcut."
             case .layout(let name): WindowLayoutRules.conflict(layout: name)
             case .micro(let id): "This key already starts the micro-app \(id). Choose another shortcut."
@@ -202,6 +204,7 @@ public enum WindowShortcutRules {
         case .emojja: return .emojja
         case .schedule: return .schedule
         case .windowSwitch: return .windowSwitch
+        case .poppa: return .poppa
         case nil: break
         }
         if let existing = config.windowManagement.shortcuts.first(where: { $0.command != command && $0.hotkey == hotkey }) {

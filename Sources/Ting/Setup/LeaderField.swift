@@ -184,6 +184,7 @@ final class HotkeyRecording: HotkeyRecordingOwner {
         case .launcher(.emojja): model?.setEmojjaHotkey(hotkey)
         case .launcher(.schedule): model?.setScheduleHotkey(hotkey)
         case .launcher(.windowSwitch): model?.setWindowSwitchHotkey(hotkey)
+        case .launcher(.poppa): model?.setPoppaHotkey(hotkey)
         case .schedule(let action): model?.setScheduleShortcut(action, hotkey: hotkey)
         case .micro(let micro): model?.setMicroHotkey(hotkey, for: micro)
         case .window, .layout, .quicklink: break
@@ -286,7 +287,12 @@ struct WindowSwitchHotkeyField: View {
     var body: some View { WindowHotkeyField(target: .windowSwitch) }
 }
 
-/// The hotkey of a Ting window (launcha, clipbawd, chatta, emojja, My Schedule or Switch Window).
+/// Records the hotkey that fires Poppa. It starts unset; Clear removes it.
+struct PoppaHotkeyField: View {
+    var body: some View { WindowHotkeyField(target: .poppa) }
+}
+
+/// The hotkey of a Ting window (launcha, clipbawd, chatta, emojja, My Schedule or Switch Window) or Poppa.
 private struct WindowHotkeyField: View {
     let target: LauncherHotkey
     @Environment(AppModel.self) private var model
@@ -299,6 +305,7 @@ private struct WindowHotkeyField: View {
         case .emojja: "Emojja"
         case .schedule: "My Schedule"
         case .windowSwitch: "Switch Window"
+        case .poppa: "Poppa"
         default: "launcha"
         }
     }
@@ -309,6 +316,7 @@ private struct WindowHotkeyField: View {
         case .emojja: model.config.emojja.hotkey
         case .schedule: model.config.schedule.hotkey
         case .windowSwitch: model.config.windowSwitch.hotkey
+        case .poppa: model.config.poppa.hotkey
         default: model.config.launcha.hotkey
         }
     }
@@ -319,6 +327,7 @@ private struct WindowHotkeyField: View {
         case .emojja: model.emojjaHotkeyProblem
         case .schedule: model.scheduleHotkeyProblem
         case .windowSwitch: model.windowSwitchHotkeyProblem
+        case .poppa: model.poppaHotkeyProblem
         default: model.launchaHotkeyProblem
         }
     }
@@ -329,6 +338,7 @@ private struct WindowHotkeyField: View {
         case .emojja: model.setEmojjaHotkey(hotkey)
         case .schedule: model.setScheduleHotkey(hotkey)
         case .windowSwitch: model.setWindowSwitchHotkey(hotkey)
+        case .poppa: model.setPoppaHotkey(hotkey)
         default: model.setLaunchaHotkey(hotkey)
         }
     }

@@ -430,6 +430,7 @@ extension WindowShortcutRules.Problem {
         case .emojja: self = .emojja
         case .schedule: self = .schedule
         case .windowSwitch: self = .windowSwitch
+        case .poppa: self = .poppa
         case .invalidTarget, .micro, .window, .layout, .quicklink: return nil
         }
     }

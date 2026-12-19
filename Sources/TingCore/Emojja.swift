@@ -23,8 +23,32 @@ public enum EmojjaSkinTone: String, CaseIterable, Codable, Sendable {
 
     /// The waving hand in this tone, for Settings, which shows it without loading the list.
     public var sample: String {
-        guard let index = variantIndex, let modifier = Unicode.Scalar(0x1F3FB + UInt32(index)) else { return "👋" }
-        return "👋" + String(modifier)
+        modifier.map { "👋" + String($0) } ?? "👋"
+    }
+
+    /// The Fitzpatrick modifier, U+1F3FB…U+1F3FF; nil for `none`.
+    private var modifier: Unicode.Scalar? {
+        variantIndex.flatMap { Unicode.Scalar(0x1F3FB + UInt32($0)) }
+    }
+
+    /// The emoji with this tone on every part that takes one; `none` strips tones. For emoji the person
+    /// typed, which have no `EmojjaItem` variants.
+    public func apply(to emoji: String) -> String {
+        let tone = modifier
+        var out = String.UnicodeScalarView()
+        var toned = false
+        for scalar in emoji.unicodeScalars {
+            if scalar.properties.isEmojiModifier { continue }
+            // A tone replaces the emoji presentation selector after its base.
+            if toned && scalar == "\u{FE0F}" { toned = false; continue }
+            out.append(scalar)
+            toned = false
+            if let tone, scalar.properties.isEmojiModifierBase {
+                out.append(tone)
+                toned = true
+            }
+        }
+        return String(out)
     }
 
     /// The tone's place among an item's variants (light … dark); nil for `none`.

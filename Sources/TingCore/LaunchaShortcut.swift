@@ -97,6 +97,7 @@ extension LauncherHotkey {
         case .emojja: config.emojja.hotkey = hotkey
         case .schedule: config.schedule.hotkey = hotkey
         case .windowSwitch: config.windowSwitch.hotkey = hotkey
+        case .poppa: config.poppa.hotkey = hotkey
         }
     }
 }

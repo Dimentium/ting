@@ -86,6 +86,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                                                     .invalidClipbawdHotkey, .clipbawdHotkeyConflict,
                                                     .invalidChattaHotkey, .chattaHotkeyConflict,
                                                     .invalidEmojjaHotkey, .emojjaHotkeyConflict,
+                                                    .invalidPoppaHotkey, .poppaHotkeyConflict,
                                                     .invalidScheduleHotkey, .scheduleHotkeyConflict,
                                                     .invalidWindowSwitchHotkey, .windowSwitchHotkeyConflict]
         if let error = model.configError ?? model.issues.first(where: { !launchaIssues.contains($0.kind) })?.message {
@@ -149,6 +150,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if model.isPaused { emojja.action = nil }
         menu.addItem(emojja)
         if let problem = model.emojjaHotkeyProblem {
+            problems.addItem(note(problem, symbol: "exclamationmark.triangle"))
+        }
+        let poppa = item("Fire Poppa", #selector(firePoppa))
+        if let hotkey = model.config.poppa.hotkey, model.poppaHotkeyProblem == nil {
+            poppa.title = "Fire Poppa (\(hotkey.display))"
+        }
+        if model.isPaused { poppa.action = nil }
+        menu.addItem(poppa)
+        if let problem = model.poppaHotkeyProblem {
             problems.addItem(note(problem, symbol: "exclamationmark.triangle"))
         }
         let windowSwitch = item("Switch Window", #selector(openWindowSwitch))
@@ -231,6 +241,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func openEmojja() {
         DispatchQueue.main.async { MainActor.assumeIsolated { self.model.openEmojja() } }
     }
+    @objc private func firePoppa() { model.firePoppa() }
     @objc private func openWindowSwitch() {
         DispatchQueue.main.async { MainActor.assumeIsolated { self.model.openWindowSwitch() } }
     }
