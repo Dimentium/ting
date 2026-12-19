@@ -3,6 +3,8 @@ import SwiftUI
 import TingCore
 
 struct WindowSettingsView: View {
+    /// Identifier of a marker view inside the form; layout tests find the form's scroll view through it.
+    static let formMarker = NSUserInterfaceItemIdentifier("io.bobuk.ting.settings.windows-form")
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -19,6 +21,7 @@ struct WindowSettingsView: View {
                         }
                     }
                 }
+                .background(SettingsFormMarker(id: WindowSettingsView.formMarker))
                 .onAppear { access.refresh() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     access.refresh()
@@ -307,4 +310,17 @@ private enum LayoutPrompts {
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
+}
+
+/// An empty AppKit view with an identifier, so tests can find the scroll view that holds a form.
+struct SettingsFormMarker: NSViewRepresentable {
+    let id: NSUserInterfaceItemIdentifier
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.identifier = id
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

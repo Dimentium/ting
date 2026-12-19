@@ -10,6 +10,11 @@ import BobukUpdates
 import BobukSystem
 
 struct SettingsRoot: View {
+    /// The widest a form page grows; wider windows center the column instead.
+    static let formMaxWidth: CGFloat = 780
+    /// Table pages that use the whole detail pane instead of the centered form column.
+    static func usesFullWidth(_ page: SettingsPage) -> Bool { page == .bindings || page == .quicklinks }
+
     @Environment(AppModel.self) private var model
     @State private var page: SettingsPage? = .general
     @State private var query = ""
@@ -127,7 +132,11 @@ struct SettingsRoot: View {
                         case .advanced: AdvancedSettings()
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    // Cap form pages so labels stay near their controls, and center the column;
+                    // Bindings and Quicklinks are tables and use the whole detail pane.
+                    .frame(maxWidth: SettingsRoot.usesFullWidth(page ?? .general) ? .infinity : SettingsRoot.formMaxWidth,
+                           maxHeight: .infinity, alignment: .top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .id(page)
                     .onAppear { if let target { proxy.scrollTo(target, anchor: .top) } }
                     .onChange(of: target) { if let target { proxy.scrollTo(target, anchor: .top) } }

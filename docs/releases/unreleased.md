@@ -13,6 +13,6 @@ Notes for the next Ting release. The release Ticket moves them into `docs/releas
 
 ## Fixed
 
-- **Settings use the whole window.** Settings pages now fill the space to the right of the sidebar when you make the window wider, instead of stopping at a fixed width and leaving an empty strip (#114, Serhiy Zabolotnyy).
+- **Settings forms stay centered.** In a wide Settings window the form pages keep a readable column, so labels stay close to their controls, and center it to the right of the sidebar instead of leaving an empty strip on one side. Bindings and Quicklinks still use the whole width (#114, #120, Serhiy Zabolotnyy, @Disconnecter).
 
 Thanks to Андрей (@lost-illusion) and Serhiy Zabolotnyy (@Disconnecter).

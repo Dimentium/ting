@@ -37,33 +37,82 @@ final class SettingsLayoutTests: XCTestCase {
         }
     }
 
-    func testWindowsFormFillsDetailPaneWhenResized() async throws {
+    func testFormsCenterInWideWindowAndTablesFillDetailPane() async throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = ConfigStore(url: directory.appendingPathComponent("config.json"))
-        let model = AppModel(presentsWindows: false, store: store)
-        let hosting = ChromeWindow.hosting(SettingsRoot(page: .windows).environment(model))
-        let window = SettingsWindow.make(contentSize: SettingsWindow.minimumContentSize)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.setContent(hosting)
+        let model = AppModel(presentsWindows: false, store: ConfigStore(url: directory.appendingPathComponent("config.json")))
+        // The detail pane runs from the sidebar's 1 pt divider to the trailing edge of the body.
+        let paneLeading = SettingsSidebar.width + 1
+        let wide: CGFloat = 1740
 
-        for width in [SettingsWindow.minimumContentSize.width, 1740] {
-            window.setContentSize(ChromeMetrics.windowSize(forBody: NSSize(width: width, height: 600)))
-            // Give the hosted SwiftUI view time to lay out after the window resize.
-            try await Task.sleep(for: .milliseconds(100))
-            hosting.layoutSubtreeIfNeeded()
-            let form = try XCTUnwrap(scrollViews(in: hosting).max { $0.frame.width < $1.frame.width })
-            let frame = form.convert(form.bounds, to: hosting)
-            XCTAssertEqual(frame.minX, SettingsSidebar.width + 1, accuracy: 1)
-            XCTAssertEqual(frame.maxX, width, accuracy: 1)
+        let (windowsWindow, windowsHosting) = hiddenSettings(.windows, model: model)
+        defer { windowsWindow.close() }
+        for width in [SettingsWindow.minimumContentSize.width, wide] {
+            try await resize(windowsWindow, hosting: windowsHosting, bodyWidth: width)
+            let form = try markedScrollView(WindowSettingsView.formMarker, in: windowsHosting)
+            let frame = form.convert(form.bounds, to: windowsHosting)
+            let leadingMargin = frame.minX - paneLeading, trailingMargin = width - frame.maxX
+            if width == wide {
+                XCTAssertLessThanOrEqual(frame.width, SettingsRoot.formMaxWidth + 1, "form \(frame) at \(width)")
+                XCTAssertEqual(leadingMargin, trailingMargin, accuracy: 1, "form \(frame) at \(width)")
+            } else {
+                XCTAssertEqual(leadingMargin, 0, accuracy: 1, "form \(frame) at \(width)")
+                XCTAssertEqual(trailingMargin, 0, accuracy: 1, "form \(frame) at \(width)")
+            }
         }
-        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(windowsWindow.isVisible)
+
+        for page in [SettingsPage.bindings, .quicklinks] {
+            let (window, hosting) = hiddenSettings(page, model: model)
+            defer { window.close() }
+            try await resize(window, hosting: hosting, bodyWidth: wide)
+            let tables = views(of: NSTableView.self, in: hosting)
+            XCTAssertEqual(tables.count, 1, "\(page): expected one table, found \(tables.count)")
+            let scroll = try XCTUnwrap(tables.first?.enclosingScrollView, "\(page): the table has no scroll view")
+            let frame = scroll.convert(scroll.bounds, to: hosting)
+            XCTAssertEqual(frame.minX, paneLeading, accuracy: 1, "\(page) table \(frame)")
+            XCTAssertEqual(frame.maxX, wide, accuracy: 1, "\(page) table \(frame)")
+            XCTAssertFalse(window.isVisible)
+        }
     }
 
-    private func scrollViews(in view: NSView) -> [NSScrollView] {
-        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews(in: $0) }
+    private func hiddenSettings(_ page: SettingsPage, model: AppModel) -> (ChromeWindow, NSView) {
+        let hosting = ChromeWindow.hosting(SettingsRoot(page: page).environment(model))
+        let window = SettingsWindow.make(contentSize: SettingsWindow.minimumContentSize)
+        window.isReleasedWhenClosed = false
+        window.setContent(hosting)
+        return (window, hosting)
+    }
+
+    /// Resizes the body and waits, for at most two seconds, until SwiftUI has laid out the new width.
+    private func resize(_ window: ChromeWindow, hosting: NSView, bodyWidth: CGFloat) async throws {
+        window.setContentSize(ChromeMetrics.windowSize(forBody: NSSize(width: bodyWidth, height: 600)))
+        let deadline = Date().addingTimeInterval(2)
+        var previous: [NSRect] = []
+        while Date() < deadline {
+            hosting.layoutSubtreeIfNeeded()
+            let frames = views(of: NSScrollView.self, in: hosting).map { $0.convert($0.bounds, to: hosting) }
+            // Done when the body has the new width and the scroll views kept their frames for one more pass.
+            if abs(hosting.bounds.width - bodyWidth) < 0.5, !frames.isEmpty, frames == previous { return }
+            previous = frames
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("Settings did not lay out a \(bodyWidth) pt body within 2 s (body \(hosting.bounds.width) pt)")
+    }
+
+    /// The scroll view that encloses the marker view inside a form; fails when it is missing or ambiguous.
+    private func markedScrollView(_ id: NSUserInterfaceItemIdentifier, in root: NSView) throws -> NSScrollView {
+        let markers = views(of: NSView.self, in: root).filter { $0.identifier == id }
+        guard markers.count == 1 else {
+            struct LookupFailure: Error, CustomStringConvertible { let description: String }
+            throw LookupFailure(description: "expected one form marker \(id.rawValue), found \(markers.count)")
+        }
+        return try XCTUnwrap(markers[0].enclosingScrollView, "marker \(id.rawValue) is not inside a scroll view")
+    }
+
+    private func views<T: NSView>(of type: T.Type, in view: NSView) -> [T] {
+        ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(of: type, in: $0) }
     }
 
     func testExpandedRetentionAndPrivacyFitMinimumWindow() async throws {
