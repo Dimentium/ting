@@ -127,8 +127,7 @@ struct SettingsRoot: View {
                         case .advanced: AdvancedSettings()
                         }
                     }
-                    .frame(maxWidth: page == .bindings || page == .quicklinks ? .infinity : 780, maxHeight: .infinity, alignment: .topLeading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .id(page)
                     .onAppear { if let target { proxy.scrollTo(target, anchor: .top) } }
                     .onChange(of: target) { if let target { proxy.scrollTo(target, anchor: .top) } }

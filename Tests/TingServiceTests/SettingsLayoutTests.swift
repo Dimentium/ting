@@ -37,6 +37,35 @@ final class SettingsLayoutTests: XCTestCase {
         }
     }
 
+    func testWindowsFormFillsDetailPaneWhenResized() async throws {
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ConfigStore(url: directory.appendingPathComponent("config.json"))
+        let model = AppModel(presentsWindows: false, store: store)
+        let hosting = ChromeWindow.hosting(SettingsRoot(page: .windows).environment(model))
+        let window = SettingsWindow.make(contentSize: SettingsWindow.minimumContentSize)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.setContent(hosting)
+
+        for width in [SettingsWindow.minimumContentSize.width, 1740] {
+            window.setContentSize(ChromeMetrics.windowSize(forBody: NSSize(width: width, height: 600)))
+            // Give the hosted SwiftUI view time to lay out after the window resize.
+            try await Task.sleep(for: .milliseconds(100))
+            hosting.layoutSubtreeIfNeeded()
+            let form = try XCTUnwrap(scrollViews(in: hosting).max { $0.frame.width < $1.frame.width })
+            let frame = form.convert(form.bounds, to: hosting)
+            XCTAssertEqual(frame.minX, SettingsSidebar.width + 1, accuracy: 1)
+            XCTAssertEqual(frame.maxX, width, accuracy: 1)
+        }
+        XCTAssertFalse(window.isVisible)
+    }
+
+    private func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews(in: $0) }
+    }
+
     func testExpandedRetentionAndPrivacyFitMinimumWindow() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
