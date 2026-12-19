@@ -239,6 +239,8 @@ package struct MicroAppRunner: Sendable {
     /// Overrides the time limit of every micro-app (for tests); `nil` uses the file's `timeout`.
     package var timeLimit: TimeInterval?
     package var outputLimit: Int = MicroAppRunRules.outputLimit
+    /// Scheduled callers must distinguish a compiler timeout from a running program's timeout.
+    package var distinguishBuildTimeout = false
     /// Runs a command step as `shell -c command`.
     package var shell = "/bin/sh"
     /// Reads `${keychain.SERVICE}`.
@@ -479,6 +481,13 @@ struct MicroAppPipeline: Sendable {
 
     // MARK: One step
 
+    private func buildTimeout(_ budget: (seconds: TimeInterval, total: Bool)) -> MicroAppStepError {
+        if runner.distinguishBuildTimeout {
+            return MicroAppStepError(reason: .swiftBuild, message: SwiftProgram.Failure.timeout.localizedDescription)
+        }
+        return MicroAppStepError(reason: .timedOut(seconds: budget.seconds, total: budget.total))
+    }
+
     /// The time this step may take: its own limit or what is left of the micro-app's.
     private func timeBudget(_ step: MicroAppStep) -> (seconds: TimeInterval, total: Bool) {
         let left = max(0.05, deadline.timeIntervalSinceNow + waiting.elapsed - initialWait)
@@ -617,16 +626,14 @@ struct MicroAppPipeline: Sendable {
             } catch SwiftProgram.Failure.missingTools {
                 throw MicroAppStepError(reason: .toolNotFound("swiftc (install Xcode or run `xcode-select --install` in Terminal)"))
             } catch SwiftProgram.Failure.timeout {
-                throw MicroAppStepError(reason: .timedOut(seconds: budget.seconds, total: budget.total))
+                throw buildTimeout(budget)
             } catch is CancellationError {
                 throw MicroAppStepError(reason: .cancelled)
             } catch {
                 throw MicroAppStepError(reason: .swiftBuild, message: error.localizedDescription)
             }
             let remaining = budget.seconds - Date().timeIntervalSince(start)
-            guard remaining > 0 else {
-                throw MicroAppStepError(reason: .timedOut(seconds: budget.seconds, total: budget.total))
-            }
+            guard remaining > 0 else { throw buildTimeout(budget) }
             try await runProgram(step, executable: executable.path, arguments: [], code: code, input: stepInput,
                                  source: source, output: output, budget: (remaining, budget.total))
         case .choose(let prompt, let details):

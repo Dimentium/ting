@@ -334,7 +334,10 @@ Xcode or Command Line Tools. Ting caches the optimized executable. Use
 FileHandle.standardOutput.write with newline-terminated Data or call
 fflush(stdout) after print. If Apple's developer tools are missing, use Install… in Settings → Widga.
 After installation, click Reload. A missing interpreter or a failed build
-pauses the stream until Reload, a source change or a new subscription.
+pauses the shared stream until Reload, a source change or disabling and
+re-enabling all subscribers. Adding another block to a paused stream
+shows the same error. A compiler timeout also pauses scheduled runs so
+earlier steps do not repeat. A timeout after launch follows normal retry rules.
 
 The user can choose Review… in Settings → Micro-apps. Approval is
 shared across Ting. Enabled blocks can start approved programs automatically.

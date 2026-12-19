@@ -54,6 +54,18 @@ import TingWidga
         }
     }
 
+    @Test func compilerTimeoutPausesTheWholePipeline() async throws {
+        var app = try program("text: first\n  - swift: print(42)")
+        app.steps[1].timeLimit = 0 // Exhaust the compiler budget before consulting the cache.
+        let live = try WidgetMicroSource(source: source, app: app)
+        do {
+            _ = try await live.fetch()
+            Issue.record("Expected a compiler timeout")
+        } catch let error as WidgetError {
+            #expect(error.category == .swiftBuildFailed)
+        }
+    }
+
     @Test func nativePipeline() async throws {
         let app = try program("text: '{\"current\":{\"city\":\"Prague\"}}'\n  - json: current")
         let live = try WidgetMicroSource(source: source, app: app)

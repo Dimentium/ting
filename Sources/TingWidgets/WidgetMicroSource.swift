@@ -17,6 +17,7 @@ struct WidgetMicroSource: Sendable {
         guard !source.isStream else { throw WidgetError("stream requires the resident") }
         try Task.checkCancellation()
         var runner = MicroAppRunner()
+        runner.distinguishBuildTimeout = true
         // Supplying both avoids a login shell even on the first update.
         runner.path = { WidgetStreamProcess.path }
         runner.environment = ["HOME": NSHomeDirectory()]
