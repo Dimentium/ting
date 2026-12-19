@@ -12,6 +12,7 @@ final class OpenAIChatSession {
     private(set) var partialReply = ""
     private(set) var error: String?
     private(set) var focusRequest = 0
+    private(set) var proposal: LocalConfigureWorkspace.Proposal?
     var draft = ""
     /// Sent prompts for ↑/↓ recall, the same rules as the ACP chat.
     @ObservationIgnored private(set) var history = ChatPromptHistory()
@@ -45,18 +46,21 @@ final class OpenAIChatSession {
     }
 
     var canSend: Bool {
-        pendingPrompt == nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        pendingPrompt == nil && proposal == nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    func send(_ connection: ChattaSettings.OpenAICompatible?) {
+    func send(_ connection: ChattaSettings.OpenAICompatible?, workspace: LocalConfigureWorkspace? = nil) {
         guard canSend, let connection else { return }
         let prompt = draft
         let user = OpenAIChatClient.Message(role: .user, content: prompt)
         do {
             let endpoint = try OpenAIChatEndpoint(connection.baseURL)
+            if workspace != nil && !endpoint.isLocal { throw OpenAIChatError.localEndpointRequired }
+            let key = try credentials.key(for: endpoint)
+            let conversation = messages + [user]
+            // Built before the prompt leaves the composer: it checks the model and key for both paths.
             let urlRequest = try OpenAIChatClient.request(
-                endpoint: endpoint, model: connection.model, key: credentials.key(for: endpoint),
-                messages: messages + [user]
+                endpoint: endpoint, model: connection.model, key: key, messages: conversation
             )
             history.record(prompt)
             draft = ""
@@ -65,9 +69,22 @@ final class OpenAIChatSession {
             let urlSession = urlSession
             request = Task { [weak self] in
                 do {
-                    let reply = try await OpenAIChatClient.complete(urlRequest, using: urlSession) { delta in
-                        guard !Task.isCancelled else { return }
-                        self?.partialReply += delta
+                    let reply: String
+                    if let workspace {
+                        let result = try await workspace.run(history: conversation) { messages, tools, timeout in
+                            try await OpenAIChatClient.completeWithTools(
+                                endpoint: endpoint, model: connection.model, key: key,
+                                messages: messages, tools: tools, timeout: timeout, using: urlSession
+                            )
+                        }
+                        try Task.checkCancellation()
+                        self?.proposal = result.proposal
+                        reply = result.text
+                    } else {
+                        reply = try await OpenAIChatClient.complete(urlRequest, using: urlSession) { delta in
+                            guard !Task.isCancelled else { return }
+                            self?.partialReply += delta
+                        }
                     }
                     try Task.checkCancellation()
                     self?.messages += [user, .init(role: .assistant, content: reply)]
@@ -116,12 +133,32 @@ final class OpenAIChatSession {
     func reset() {
         stop()
         messages = []
+        proposal = nil
         draft = ""
         error = nil
         history.endRecall()
     }
 
     func requestComposerFocus() { focusRequest += 1 }
+
+    func discardProposal() {
+        guard let proposal else { return }
+        messages.append(.init(role: .user, content: "I discarded the proposed change to \(proposal.path)."))
+        self.proposal = nil
+        error = nil
+    }
+
+    func applyProposal(in workspace: LocalConfigureWorkspace) {
+        guard let proposal else { return }
+        do {
+            try workspace.apply(proposal)
+            messages.append(.init(role: .user, content: "I applied the proposed change to \(proposal.path)."))
+            self.proposal = nil
+            error = nil
+        } catch {
+            self.error = LocalConfigureWorkspace.message(for: error) ?? "Ting could not save the proposed change."
+        }
+    }
 
     private func finish() {
         request = nil

@@ -1135,7 +1135,7 @@ final class AppModel {
         clipbawd.configure(next.clipbawd)
         schedule.configure(next)
         clipbawdPanel.configure(next)
-        chatta.configure(next.chatta)
+        chatta.configure(next.chatta, microAppsTimeLimit: next.microApps.maxTimeout)
         emojja.configure(next)
         microStore.maxTimeLimit = next.microApps.maxTimeout
         microFlow.configure(next)

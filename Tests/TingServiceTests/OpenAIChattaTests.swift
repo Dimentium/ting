@@ -330,6 +330,88 @@ final class OpenAIChattaTests: XCTestCase {
         XCTAssertEqual(OpenAIChatStub.requests.last?.url.absoluteString, "https://provider.example/c/v1/chat/completions")
     }
 
+    func testLocalConfigureDecodesStructuredToolCalls() async throws {
+        let session = makeSession()
+        defer { session.invalidateAndCancel() }
+        let result = try await OpenAIChatClient.completeWithTools(
+            endpoint: OpenAIChatEndpoint("http://localhost/tools"),
+            model: "test", key: nil, messages: [.init(role: "user", content: "List files.")],
+            tools: [.init("list_files", "List workspace files.")], timeout: 5, using: session
+        )
+        XCTAssertEqual(result.toolCalls?.first?.id, "call_1")
+        XCTAssertEqual(result.toolCalls?.first?.function.name, "list_files")
+    }
+
+    /// HTTP 400, 422 and 501 mean "no tool calling" only when the error body says so; any other
+    /// body keeps the plain HTTP status error. Only the first `errorBodyLimit` bytes are read.
+    func testToolRefusalNeedsAnExplicitErrorBody() async throws {
+        OpenAIChatStub.reset()
+        let session = makeSession()
+        defer { session.invalidateAndCancel() }
+        let limit = OpenAIChatClient.errorBodyLimit
+        let refusals: [String: String] = [
+            "ollama": #"{"error":"registry.ollama.ai/library/gemma:2b does not support tools"}"#,
+            "vllm": #"{"object":"error","message":"\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError","code":400}"#,
+            "validator": #"{"detail":[{"type":"extra_forbidden","loc":["body","tools"],"msg":"Extra inputs are not permitted","input":[]}]}"#,
+            "plain": "Function calling is not supported by this model.",
+            // The refusal comes first; the server keeps sending far past the read limit.
+            "long-refusal": #"{"error":"tools are not supported"}"# + String(repeating: " ", count: limit * 8),
+        ]
+        let ordinary: [String: String] = [
+            "context": #"{"error":{"message":"This model's maximum context length is 8192 tokens. However, your messages and tools resulted in 9105 tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}"#,
+            "llama-context": #"{"error":{"code":400,"message":"the request exceeds the available context size, try increasing it","type":"exceed_context_size_error"}}"#,
+            "bad-request": #"{"error":{"message":"Invalid value for 'temperature': expected a number.","type":"invalid_request_error"}}"#,
+            // A validator that echoes the request: the tools in its input are not the error.
+            "echo": #"{"detail":[{"type":"missing","loc":["body","model"],"msg":"Field required","input":{"tools":[{"type":"function"}],"note":"unsupported"}}]}"#,
+            "empty": "",
+            "unrecognized": "<html><body>Bad Gateway</body></html>",
+            "not-implemented": #"{"error":"Not Implemented"}"#,
+            // The refusal sits past the read limit, so it is never seen.
+            "past-limit": #"{"error":""# + String(repeating: "x", count: limit) + #" does not support tools"}"#,
+        ]
+        for (name, body) in refusals.merging(ordinary, uniquingKeysWith: { $1 }) {
+            OpenAIChatStub.setErrorBody(Data(body.utf8), named: name)
+        }
+        for status in [400, 422, 501] {
+            for name in refusals.keys.sorted() {
+                do {
+                    _ = try await askTools(at: "status/\(status)/\(name)", using: session)
+                    XCTFail("\(status) \(name): expected a refusal of tools")
+                } catch OpenAIChatError.unsupportedTools {
+                } catch {
+                    XCTFail("\(status) \(name): \(error)")
+                }
+            }
+            for name in ordinary.keys.sorted() {
+                do {
+                    _ = try await askTools(at: "status/\(status)/\(name)", using: session)
+                    XCTFail("\(status) \(name): expected the HTTP status error")
+                } catch OpenAIChatError.httpStatus(let code) {
+                    XCTAssertEqual(code, status, name)
+                } catch {
+                    XCTFail("\(status) \(name): \(error)")
+                }
+            }
+        }
+        // Other statuses never read the body as a refusal.
+        do {
+            _ = try await askTools(at: "status/500/ollama", using: session)
+            XCTFail("expected the HTTP status error")
+        } catch OpenAIChatError.httpStatus(let code) {
+            XCTAssertEqual(code, 500)
+        }
+        XCTAssertEqual(OpenAIChatError.unsupportedTools.errorDescription,
+                       "The local endpoint refused tool calling. Check that the model and server support Chat Completions tools.")
+    }
+
+    private func askTools(at route: String, using session: URLSession) async throws -> OpenAIChatClient.ToolMessage {
+        try await OpenAIChatClient.completeWithTools(
+            endpoint: OpenAIChatEndpoint("http://localhost/\(route)/v1"),
+            model: "test", key: nil, messages: [.init(role: "user", content: "List files.")],
+            tools: [.init("list_files", "List workspace files.")], timeout: 5, using: session
+        )
+    }
+
     private func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [OpenAIChatStub.self]
@@ -359,6 +441,8 @@ final class OpenAIChatStub: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var received: [Received] = []
     nonisolated(unsafe) private static var gate = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) private static var errorBodies: [String: Data] = [:]
+    nonisolated(unsafe) private static var script: [String] = []
 
     static var requests: [Received] { lock.withLock { received } }
 
@@ -366,7 +450,31 @@ final class OpenAIChatStub: URLProtocol {
         lock.withLock {
             received = []
             gate = DispatchSemaphore(value: 0)
+            errorBodies = [:]
+            script = []
         }
+    }
+
+    /// The body that `/status/<code>/<name>/…` returns with HTTP `<code>`.
+    static func setErrorBody(_ body: Data, named name: String) { lock.withLock { errorBodies[name] = body } }
+
+    /// The replies of `/script/…`, one per request in order: a model that calls tools.
+    static func setScript(_ replies: [String]) { lock.withLock { script = replies } }
+
+    /// An assistant reply that calls one tool, as a Chat Completions JSON body.
+    static func toolCallReply(_ name: String, _ arguments: [String: String] = [:], id: String? = nil) -> String {
+        let args = String(decoding: try! JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys]), as: UTF8.self)
+        let call: [String: Any] = ["id": id ?? "call_\(name)", "type": "function",
+                                   "function": ["name": name, "arguments": args]]
+        let reply: [String: Any] = ["choices": [["finish_reason": "tool_calls",
+                                                 "message": ["role": "assistant", "content": NSNull(), "tool_calls": [call]]]]]
+        return String(decoding: try! JSONSerialization.data(withJSONObject: reply), as: UTF8.self)
+    }
+
+    /// An assistant reply with text only: the model is done with tools.
+    static func textReply(_ text: String) -> String {
+        let reply: [String: Any] = ["choices": [["finish_reason": "stop", "message": ["role": "assistant", "content": text]]]]
+        return String(decoding: try! JSONSerialization.data(withJSONObject: reply), as: UTF8.self)
     }
 
     /// Lets the `gated` reply send the rest of its stream.
@@ -417,6 +525,20 @@ final class OpenAIChatStub: URLProtocol {
         case "denied":
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
+        case "status":
+            let parts = url.pathComponents
+            let code = Int(parts[2]) ?? 500
+            let body = Self.lock.withLock { Self.errorBodies[parts[3]] } ?? Data()
+            send(status: code, streaming: false, body: body)
+            return
+        case "script":
+            let reply = Self.lock.withLock { Self.script.isEmpty ? nil : Self.script.removeFirst() }
+            if let reply {
+                send(status: 200, streaming: false, body: reply)
+            } else {
+                send(status: 500, streaming: false, body: #"{"error":"The script has no more replies."}"#)
+            }
+            return
         case "gated":
             send(status: 200, streaming: true, body: Self.dataLine(Self.streamedMarkdown[0]), finish: false)
             let gate = Self.lock.withLock { Self.gate }
@@ -441,16 +563,22 @@ final class OpenAIChatStub: URLProtocol {
         case "completed":
             let json = try! JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": Self.completedMarkdown]]]])
             send(status: 200, streaming: false, body: String(decoding: json, as: UTF8.self))
+        case "tools":
+            send(status: 200, streaming: false, body: #"{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"list_files","arguments":"{}"}}]}}]}"#)
         default: send(status: 200, streaming: false, body: #"{"choices":[{"message":{"content":"JSON reply"}}]}"#)
         }
     }
 
     private func send(status: Int, streaming: Bool, body: String, finish: Bool = true) {
+        send(status: status, streaming: streaming, body: Data(body.utf8), finish: finish)
+    }
+
+    private func send(status: Int, streaming: Bool, body: Data, finish: Bool = true) {
         guard let url = request.url else { return }
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
                                        headerFields: ["Content-Type": streaming ? "text/event-stream" : "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocol(self, didLoad: body)
         if finish { client?.urlProtocolDidFinishLoading(self) }
     }
 

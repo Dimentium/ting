@@ -21,10 +21,25 @@ final class ChattaController: NSObject, NSWindowDelegate {
     var toolsOverrideForSession: Bool? = nil
     private(set) var chatProvider: ChattaSettings.ChatProvider = .acp
     private(set) var openAIConnection: ChattaSettings.OpenAICompatible?
-    /// Chat mode over an OpenAI-compatible API (Configure Ting and micro-apps stay on ACP).
+    private(set) var useLocalModelForConfigure = false
+    private var microAppsTimeLimit = MicroAppChecker.maxTimeLimit
+    /// Chat mode over an OpenAI-compatible API, and Configure Ting with a Local API model
+    /// (Configure Ting defaults to ACP; micro-apps stay on ACP).
     let openAIChat: OpenAIChatSession
 
-    var usesOpenAIChat: Bool { mode == .chat && chatProvider == .openAICompatible }
+    var usesOpenAIChat: Bool {
+        mode == .chat ? chatProvider == .openAICompatible : useLocalModelForConfigure
+    }
+
+    var hasLocalModel: Bool {
+        guard let openAIConnection, let endpoint = try? OpenAIChatEndpoint(openAIConnection.baseURL) else { return false }
+        return endpoint.isLocal
+    }
+
+    var localWorkspace: LocalConfigureWorkspace? {
+        guard mode == .configure, useLocalModelForConfigure else { return nil }
+        return LocalConfigureWorkspace(configURL: configURL, microAppsURL: microAppsFolderURL(), maxTimeLimit: microAppsTimeLimit)
+    }
 
     var effectiveAllowTools: Bool {
         toolsOverrideForSession ?? allowToolsPermanently
@@ -153,7 +168,8 @@ final class ChattaController: NSObject, NSWindowDelegate {
         self.session.initialEffort = resolvedPreferences.effort
     }
 
-    func configure(_ settings: ChattaSettings) {
+    func configure(_ settings: ChattaSettings, microAppsTimeLimit: Int = MicroAppChecker.maxTimeLimit) {
+        self.microAppsTimeLimit = microAppsTimeLimit
         let providerChanged = chatProvider != settings.chatProvider
         if providerChanged || openAIConnection != settings.openAICompatible {
             openAIChat.reset()
@@ -195,6 +211,13 @@ final class ChattaController: NSObject, NSWindowDelegate {
             }
         }
         if providerChanged && mode == .chat && isVisible && !usesOpenAIChat { session.connect() }
+        if useLocalModelForConfigure && !hasLocalModel {
+            if mode == .configure {
+                selectLocalConfigureModel(false)
+            } else {
+                useLocalModelForConfigure = false
+            }
+        }
     }
 
     func recordPreferences() {
@@ -278,6 +301,16 @@ final class ChattaController: NSObject, NSWindowDelegate {
             session.connect()
         }
         if presentsWindow { session.requestComposerFocus() }
+    }
+
+    func selectLocalConfigureModel(_ useLocal: Bool) {
+        guard mode == .configure, useLocalModelForConfigure != useLocal, !useLocal || hasLocalModel else { return }
+        session.disconnect()
+        openAIChat.reset()
+        useLocalModelForConfigure = useLocal
+        injectedSetupPrompt = false
+        if !useLocal && (presentsWindow || customClientFactory != nil) { session.connect() }
+        if presentsWindow { requestComposerFocus() }
     }
 
     private func requestComposerFocus() {

@@ -158,7 +158,17 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   endpoint already has. The JSON settings are `"chatProvider": "openAICompatible"` and
   `"openAICompatible": {"baseURL": "http://localhost:11434/v1", "model": "your-model-id"}`.
   This provider sends the text conversation to the configured endpoint using Chat Completions.
-  Configure Ting and `chatta:` micro-app steps use ACP),
+  **Configure Ting** uses ACP by default. After saving an API connection on localhost or a private
+  network address, you can choose **Local API model** in Configure Ting. The server and model must
+  support Chat Completions tool calling; Ting reports a refusal only when the server's error says
+  that it does not support tools. Ting lets the model read its configuration and list or read its
+  micro-app files, and sends the full text of every file the model reads, together with the
+  conversation, to that server. It validates one proposed file per turn and shows the diff for
+  review; a later proposal that fails validation leaves the earlier one under review. Click
+  **Apply Change** to save it. Apply refuses when the file changed on disk after the review, and
+  Ting names any symlinked folder on the way to its files instead of following it (a symlinked
+  `config.json` is written through its link, which stays in place). The `chatta:` micro-app steps
+  use ACP),
   `emojja` (`{"hotkey": null, "skinTone": "none"}`; `hotkey` opens Emojja, the emoji and symbols
   picker (both are in **Settings › Emojja**); `skinTone` is `none`, `light`, `medium-light`, `medium`, `medium-dark` or `dark` and applies
   to emoji that have skin tones),

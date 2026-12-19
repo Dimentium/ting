@@ -17,6 +17,10 @@ struct OpenAIChatView: View {
         if let connection = controller.openAIConnection {
             transcript(model: connection.model)
             Divider()
+            if let proposal = chat.proposal, let workspace = controller.localWorkspace {
+                proposalReview(proposal, workspace: workspace)
+                Divider()
+            }
             HStack(alignment: .bottom, spacing: 10) {
                 TextEditor(text: $chat.draft)
                     .font(.system(size: 13 * controller.textScale))
@@ -32,7 +36,7 @@ struct OpenAIChatView: View {
                     Button("Stop") { chat.stop() }
                         .keyboardShortcut(.cancelAction)
                 } else {
-                    Button("Send") { chat.send(connection) }
+                    Button("Send", action: send)
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(!chat.canSend)
                 }
@@ -76,7 +80,8 @@ struct OpenAIChatView: View {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     let turns = chat.transcript
                     if turns.isEmpty && chat.error == nil {
-                        Text("Send a message to \(model).")
+                        Text(controller.localWorkspace == nil ? "Send a message to \(model)."
+                             : "\(model) can read Ting files and propose an edit for your review.")
                             .foregroundStyle(tokens.mutedColor)
                     }
                     ForEach(turns.indices, id: \.self) { index in
@@ -87,7 +92,7 @@ struct OpenAIChatView: View {
                             Self.reply(turn, model: model, tokens: tokens, pasteboard: pasteboard)
                         }
                     }
-                    if let error = chat.error {
+                    if let error = chat.error, chat.proposal == nil {
                         Text(error)
                             .foregroundStyle(.red)
                             .textSelection(.enabled)
@@ -101,6 +106,35 @@ struct OpenAIChatView: View {
             .defaultScrollAnchor(.bottom)
             .onChange(of: chat.pendingPrompt) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
         }
+    }
+
+    private func proposalReview(
+        _ proposal: LocalConfigureWorkspace.Proposal,
+        workspace: LocalConfigureWorkspace
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Review \(proposal.path)").font(.headline)
+            ScrollView([.vertical, .horizontal]) {
+                Text(proposal.diff)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding(8)
+            }
+            .frame(height: 110)
+            .background(tokens.fieldColor, in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Button("Apply Change") { chat.applyProposal(in: workspace) }
+                Button("Discard") { chat.discardProposal() }
+            }
+            if let error = chat.error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func send() {
+        chat.send(controller.openAIConnection, workspace: controller.localWorkspace)
     }
 
     private func userTurn(_ content: String) -> some View {
@@ -122,7 +156,7 @@ struct OpenAIChatView: View {
             composing: KeyEquivalent.isComposing(in: hostWindow.window)
         )
         guard action == .send else { return .ignored }
-        chat.send(controller.openAIConnection)
+        send()
         return .handled
     }
 }

@@ -61,6 +61,8 @@ struct OpenAIChatEndpoint {
         return IPv6Address(host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) == .loopback
     }
 
+    var isLocal: Bool { baseURL.host.map(Self.isLocalAddress) ?? false }
+
     var credentialAccount: String { completionsURL.absoluteString }
 
     var credential: KeychainItem {
@@ -97,6 +99,7 @@ final class OpenAIChatKeychain: OpenAIChatCredentialStore {
 
 enum OpenAIChatError: LocalizedError {
     case invalidURL, missingModel, invalidKey, invalidResponse, noText, interruptedStream
+    case toolLimit, unsupportedTools, localEndpointRequired
     case httpStatus(Int)
 
     var errorDescription: String? {
@@ -107,6 +110,9 @@ enum OpenAIChatError: LocalizedError {
         case .invalidResponse: "The server returned an invalid Chat Completions response."
         case .noText: "The model returned no text."
         case .interruptedStream: "The response ended before the model finished. Try sending again."
+        case .toolLimit: "The local model reached the tool call or time limit. Try a smaller change."
+        case .unsupportedTools: "The local endpoint refused tool calling. Check that the model and server support Chat Completions tools."
+        case .localEndpointRequired: "Configure Ting requires a local API endpoint."
         case .httpStatus(300...399): "The server redirected the request. Enter the final API base URL in Settings › Chatta."
         case .httpStatus(401), .httpStatus(403): "The provider refused access. Check the API key and model permissions."
         case .httpStatus(404): "The provider could not find the API endpoint or model. Check the base URL and model ID."
@@ -163,6 +169,75 @@ struct OpenAIChatClient {
         let stream = true
     }
 
+    struct Tool: Encodable {
+        struct Function: Encodable {
+            struct Parameters: Encodable {
+                struct Property: Encodable {
+                    let type = "string"
+                    let description: String
+                }
+                let type = "object"
+                let properties: [String: Property]
+                let required: [String]
+                let additionalProperties = false
+            }
+            let name: String
+            let description: String
+            let parameters: Parameters
+        }
+        let type = "function"
+        let function: Function
+
+        init(_ name: String, _ description: String, arguments: [String: String] = [:]) {
+            function = Function(name: name, description: description, parameters: .init(
+                properties: arguments.mapValues { .init(description: $0) }, required: arguments.keys.sorted()
+            ))
+        }
+    }
+
+    struct ToolCall: Codable {
+        struct Function: Codable {
+            let name: String
+            let arguments: String
+        }
+        let id: String
+        let type: String
+        let function: Function
+    }
+
+    struct ToolMessage: Codable {
+        let role: String
+        var content: String?
+        var toolCalls: [ToolCall]?
+        var toolCallID: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case role, content
+            case toolCalls = "tool_calls"
+            case toolCallID = "tool_call_id"
+        }
+    }
+
+    private struct ToolRequest: Encodable {
+        let model: String
+        let messages: [ToolMessage]
+        let tools: [Tool]
+        let stream = false
+    }
+
+    private struct ToolReply: Decodable {
+        struct Choice: Decodable {
+            let message: ToolMessage
+            let finishReason: String?
+
+            private enum CodingKeys: String, CodingKey {
+                case message
+                case finishReason = "finish_reason"
+            }
+        }
+        let choices: [Choice]
+    }
+
     private struct Reply: Decodable {
         struct Choice: Decodable {
             struct Content: Decodable {
@@ -209,18 +284,113 @@ struct OpenAIChatClient {
     static func request(
         endpoint: OpenAIChatEndpoint, model: String, key: String?, messages: [Message]
     ) throws -> URLRequest {
+        var request = try requestHeaders(endpoint: endpoint, key: key)
+        request.setValue("text/event-stream, application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONEncoder().encode(Request(model: checkedModel(model), messages: messages))
+        return request
+    }
+
+    private static func checkedModel(_ model: String) throws -> String {
         let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !model.isEmpty else { throw OpenAIChatError.missingModel }
+        return model
+    }
+
+    private static func requestHeaders(endpoint: OpenAIChatEndpoint, key: String?) throws -> URLRequest {
         var request = URLRequest(url: endpoint.completionsURL, timeoutInterval: 180)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream, application/json", forHTTPHeaderField: "Accept")
         if let key, !key.isEmpty {
             try validateKey(key)
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
-        request.httpBody = try JSONEncoder().encode(Request(model: model, messages: messages))
         return request
+    }
+
+    static func completeWithTools(
+        endpoint: OpenAIChatEndpoint, model: String, key: String?,
+        messages: [ToolMessage], tools: [Tool], timeout: TimeInterval,
+        using session: URLSession = OpenAIChatClient.session
+    ) async throws -> ToolMessage {
+        var request = try requestHeaders(endpoint: endpoint, key: key)
+        request.timeoutInterval = timeout
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONEncoder().encode(ToolRequest(model: checkedModel(model), messages: messages, tools: tools))
+        let prepared = request
+        return try await withThrowingTaskGroup(of: ToolMessage.self) { group in
+            group.addTask { try await toolResponse(for: prepared, using: session) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(timeout))
+                throw OpenAIChatError.toolLimit
+            }
+            defer { group.cancelAll() }
+            guard let reply = try await group.next() else { throw OpenAIChatError.invalidResponse }
+            return reply
+        }
+    }
+
+    /// How much of an error body Ting reads to tell a refusal of tool calling from other errors.
+    static let errorBodyLimit = 16 * 1024
+
+    private static func toolResponse(for request: URLRequest, using session: URLSession) async throws -> ToolMessage {
+        let (bytes, response) = try await session.bytes(for: request, delegate: RedirectBlocker())
+        defer { bytes.task.cancel() }
+        guard let response = response as? HTTPURLResponse else { throw OpenAIChatError.invalidResponse }
+        guard (200..<300).contains(response.statusCode) else {
+            if [400, 422, 501].contains(response.statusCode) {
+                var body = Data()
+                for try await byte in bytes {
+                    body.append(byte)
+                    if body.count >= errorBodyLimit { break }
+                }
+                if refusesTools(body) { throw OpenAIChatError.unsupportedTools }
+            }
+            throw OpenAIChatError.httpStatus(response.statusCode)
+        }
+
+        var body = Data()
+        for try await byte in bytes {
+            guard body.count < 256 * 1024 else { throw OpenAIChatError.invalidResponse }
+            body.append(byte)
+        }
+        guard let reply = try? JSONDecoder().decode(ToolReply.self, from: body),
+              let choice = reply.choices.first, choice.message.role == "assistant",
+              choice.finishReason != "length", choice.finishReason != "content_filter"
+        else { throw OpenAIChatError.invalidResponse }
+        return choice.message
+    }
+
+    /// True when an error body (at most `errorBodyLimit` bytes of it) says that the server or model
+    /// rejects tool calling: it names tools or function calling together with a refusal, as
+    /// Ollama's "does not support tools", vLLM's "tool choice requires --enable-auto-tool-choice" or
+    /// a validator's "tools: Extra inputs are not permitted". A context length error, an ordinary bad
+    /// request, an empty or an unrecognized body is not a refusal.
+    static func refusesTools(_ body: Data) -> Bool {
+        let body = body.prefix(errorBodyLimit)
+        // In a JSON error only the error's own words count, not the request a validator echoes back.
+        let text: String
+        if let json = try? JSONSerialization.jsonObject(with: body, options: [.fragmentsAllowed]) {
+            text = errorWords(json).joined(separator: " ").lowercased()
+        } else {
+            text = String(decoding: body, as: UTF8.self).lowercased()
+        }
+        let namesTools = ["tool", "function call", "function_call", "function calling"].contains { text.contains($0) }
+        let refuses = ["not support", "unsupported", "not enabled", "not allowed", "not permitted",
+                       "not implemented", "requires", "unknown", "unrecognized", "unexpected"]
+            .contains { text.contains($0) }
+        let contextLimit = ["context length", "context_length", "context window", "maximum context", "too many tokens"]
+            .contains { text.contains($0) }
+        return namesTools && refuses && !contextLimit
+    }
+
+    private static func errorWords(_ value: Any) -> [String] {
+        switch value {
+        case let text as String: [text]
+        case let list as [Any]: list.flatMap(errorWords)
+        case let object as [String: Any]:
+            object.filter { !["input", "ctx"].contains($0.key) }.sorted { $0.key < $1.key }.flatMap { errorWords($0.value) }
+        default: []
+        }
     }
 
     static func complete(

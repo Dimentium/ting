@@ -22,8 +22,9 @@ public enum Contributors {
         Contributor(name: "Grigory Bakunov", login: "bobuk", contributions: "Author and maintainer"),
         Contributor(name: "Pavel Alay", login: "pavel-alay",
                     contributions: "launcha files, folder access, iCloud Drive, ignored files, System Settings panes, micro-app hotkeys, AI effort, Emojja, terminal output, clickable footer hints, the My Schedule hotkey, resizable My Schedule"),
+        // Pull requests #1, #2, #4, #115 and #116.
         Contributor(name: "Андрей", login: "lost-illusion",
-                    contributions: "Clipboard history (Clipbawd), the launcha converter, links in micro-app results, Chatta over an OpenAI-compatible API"),
+                    contributions: "Clipboard history (Clipbawd), the launcha converter, links in micro-app results, Chatta over an OpenAI-compatible API, local models in Configure Ting"),
         Contributor(name: "Serhiy Zabolotnyy", login: "Disconnecter", contributions: "Window management, My Schedule, Micro-app Gallery, Calendar capture, Add Reminder"),
         Contributor(name: "Aleksei Gurianov", login: "Guria", contributions: "Reopening windows of running apps"),
         Contributor(name: "Igor Kozlov", login: "i-kozlov", contributions: "Clipbawd image file previews, agterm window sizes"),

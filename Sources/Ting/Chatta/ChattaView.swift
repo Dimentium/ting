@@ -153,9 +153,16 @@ struct ChattaView: View {
             Spacer(minLength: 8)
 
             if controller.mode == .configure {
-                Text("Config workspace")
-                    .font(.system(size: 11))
-                    .foregroundStyle(tokens.mutedColor)
+                Picker("Configure Ting provider", selection: Binding(
+                    get: { controller.useLocalModelForConfigure },
+                    set: { controller.selectLocalConfigureModel($0) }
+                )) {
+                    Text("ACP agent").tag(false)
+                    Text("Local API model").tag(true).disabled(!controller.hasLocalModel)
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("To use a local model, save a local API connection in Settings › Chatta.")
             } else if controller.usesOpenAIChat {
                 Text("OpenAI-compatible API")
                     .font(.system(size: 11))
