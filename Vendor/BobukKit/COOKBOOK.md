@@ -267,7 +267,38 @@ Useful picker helpers:
 - `FuzzyMatcher.filter(items, matching: query, texts: { [$0.title, $0.alias] })` for ranked filtering.
 - `QuietButtonStyle(palette: palette, prominent: false, height: 28)` for compact bordered or accent buttons.
 - `GlyphButton(.close, label: "Dismiss", help: "Dismiss", palette: palette) { ... }` for inline icon actions.
-- `ToastController(theme: .shared)` for transient top-of-screen messages.
+- `ToastController(theme: .shared)` for transient top-of-screen messages (see below).
+
+### Toasts (`ToastController`)
+
+One capsule near the top of the screen: the app's mark, an optional status indicator and up to two
+lines of text. It is a `BobukPanel(.hud)`: it never activates the app and never becomes key or main.
+
+```swift
+let toast = ToastController(theme: theme, mark: AnyView(AppMark(size: 12)))
+
+// Plain: clicks pass through, hides itself after 3 seconds (ToastMetrics.defaultDuration).
+toast.show("Safari: app not found")
+toast.show("Copied", duration: 1.5)
+
+// Running work: stays until hide() or the next show; the first click hides it and runs the action.
+toast.show("Running Backup", indicator: .progress, duration: nil, onClick: { [weak self] in self?.openRun() })
+// Done: replaces the running capsule in place (same size: every indicator takes one 14 pt square).
+toast.show("Backup finished", indicator: .success, onClick: { [weak self] in self?.openResult() })
+
+toast.hide()   // explicit hide; also cancels the timer and drops the click action
+```
+
+- The default timeout is 3 seconds; pass `duration:` to change it and `duration: nil` to keep the
+  toast until `hide()` (or until the next `show`, which replaces it).
+- Every `show` replaces the toast on screen together with its timer and click action: a timed toast
+  replaced by a persistent one stays, a new timed one restarts the timer, and a plain `show` after a
+  clickable one lets clicks pass through again.
+- `onClick` takes the first click even though the app is not active; clicks in the transparent margin
+  around the capsule miss. The toast hides before the action runs.
+- Indicators: `.progress` (spinning accent arc, still with Reduce Motion), `.success` (accent check),
+  `.failure` (red cross). `ToastCapsule(message:indicator:palette:mark:)` renders the same capsule for
+  previews and gallery PNGs.
 
 ---
 
@@ -369,6 +400,7 @@ let lock = try FileLock(url: paths.file("app.lock"), nonblocking: true)
 - **Bundled resources:** `AppBundle.resourceBundle(named: "MyApp_MyApp")` — **never** use `Bundle.module` (crashes when moved into `Contents/Resources` of a packaged `.app`!).
 - **Logging:** `let log = BobukLog.logger("app")`.
 - **Subprocess with timeout & output cap:** `let outcome = await ChildProcess.run(ChildProcessRequest(executable: "/usr/bin/env", arguments: ["python3", "..."], timeLimit: 30))`.
+- **Supervising child groups:** By default each child starts a new session. A supervisor already in an isolated session without a controlling terminal can set `request.inheritSession = true` before calling `ChildProcess.run`. The child stays in that session and leads a new process group. Cancellation and timeout still stop that group independently. If the supervisor crashes, its surviving parent must clean up the remaining process groups in that session.
 - **App ↔ CLI IPC:** `MessagePortServer(name: MessagePortServer.name(prefix: "io.bobuk.myapp")) { id, data in ... }` and `MessagePortClient.send(data, to: name)`.
 
 ---

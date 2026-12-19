@@ -15,6 +15,12 @@ public struct ChildProcessRequest: Sendable {
     /// Without the program name; `executable` becomes `argv[0]`.
     public var arguments: [String]
     public var environment: [String: String]
+    /// Keep the caller's session while creating a separate child process group.
+    /// Use only when the caller already runs in an isolated session without a controlling terminal.
+    /// In the caller's terminal session the child group is a background group: an interactive
+    /// program in it may stop on SIGTTIN or SIGTTOU until the time limit. Leave this `false`
+    /// (a new session for each child) unless the caller is such an isolated supervisor.
+    public var inheritSession = false
     public var workingDirectory: String
     public var stdin: Data
     public var timeLimit: TimeInterval
@@ -286,12 +292,20 @@ public enum ChildProcess {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Own session and process group, so the program and its children can be stopped together
-        // and never share a controlling terminal with the app: an interactive login shell started from
-        // a terminal (ting-micro, swift test) would otherwise stop on SIGTTOU/SIGTTIN until the time limit.
-        // No other open files; default signal handling and an empty signal mask.
-        let flags = POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
-        posix_spawnattr_setflags(&attributes, Int16(flags))
+        // A fresh session by default avoids SIGTTOU/SIGTTIN for interactive shells.
+        // An isolated supervisor can keep children in its session. In both modes
+        // the child leads its own group so timeout and cancellation can use killpg.
+        let isolation: Int32
+        if request.inheritSession {
+            let error = posix_spawnattr_setpgroup(&attributes, 0)
+            guard error == 0 else { return .failure(error) }
+            isolation = Int32(POSIX_SPAWN_SETPGROUP)
+        } else {
+            isolation = Int32(POSIX_SPAWN_SETSID)
+        }
+        let flags = isolation | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
+        let error = posix_spawnattr_setflags(&attributes, Int16(flags))
+        guard error == 0 else { return .failure(error) }
         var all = sigset_t(), none = sigset_t()
         sigfillset(&all)
         sigemptyset(&none)

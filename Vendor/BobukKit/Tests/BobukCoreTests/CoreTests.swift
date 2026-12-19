@@ -174,6 +174,59 @@ import Testing
 }
 
 @Suite struct ChildProcessTests {
+    @Test(arguments: [false, true], [false, true])
+    func sessionChoiceKeepsAnIndependentGroup(inherit: Bool, cancel: Bool) async throws {
+        // Keep another group alive in the caller's session throughout cancellation or timeout.
+        let neighbor = Process()
+        neighbor.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        neighbor.arguments = ["15"]
+        try neighbor.run()
+        defer {
+            if neighbor.isRunning { neighbor.terminate() }
+            neighbor.waitUntilExit()
+        }
+        let other = neighbor.processIdentifier
+        try #require(getsid(other) == getsid(0))
+        try #require(getpgid(other) == other)
+
+        // Both the shell and its child ignore TERM, exercising escalation for the whole group.
+        let (chunks, output) = AsyncStream<Data>.makeStream()
+        var request = ChildProcessRequest(executable: "/bin/sh",
+            arguments: ["-c", "trap '' TERM; /bin/sleep 10 & echo $$ $!; wait"],
+            timeLimit: cancel ? 5 : 1, onStdout: { output.yield($0) })
+        if inherit { request.inheritSession = true }
+        let task = Task { [request] in
+            defer { output.finish() }
+            return await ChildProcess.run(request)
+        }
+        defer { task.cancel() }
+        var line = Data()
+        for await chunk in chunks {
+            line.append(chunk)
+            if line.contains(10) { break }
+        }
+        let pids = String(decoding: line.prefix { $0 != 10 }, as: UTF8.self)
+            .split(separator: " ").compactMap { pid_t($0) }
+        try #require(pids.count == 2 && pids.allSatisfy { $0 > 1 })
+        let leader = pids[0]
+        let child = pids[1]
+        try #require(child != leader)
+        #expect(getpgid(leader) == leader)
+        #expect(getpgid(child) == leader)
+        #expect(getsid(leader) == (inherit ? getsid(0) : leader))
+
+        if cancel { task.cancel() }
+        let result = await task.value
+        #expect(result.end == (cancel ? .cancelled : .timedOut))
+        // Reaping the orphaned child can lag behind waitpid on the leader.
+        func gone(_ pid: pid_t) -> Bool { kill(pid, 0) == -1 && errno == ESRCH }
+        for _ in 0..<100 where !gone(child) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(gone(leader))
+        #expect(gone(child))
+        #expect(gone(-leader))
+        #expect(kill(other, 0) == 0)
+    }
+
     @Test func collectsOutputAndExitCode() async {
         let request = ChildProcessRequest(executable: "/bin/sh", arguments: ["-c", "cat; echo err >&2; exit 3"],
                                           stdin: Data("hello".utf8), timeLimit: 5)

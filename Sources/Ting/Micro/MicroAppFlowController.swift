@@ -103,11 +103,25 @@ final class MicroAppFlowSession {
     var formMaxHeight = CGFloat(MicroAppFormLayout.maxFormHeight(panelHeight: MicroAppFormLayout.panelCap))
 }
 
+/// The capsule of a `running_panel: toast` run, with the micro-app's name (`MicroAppFlowController.onStatus`).
+enum MicroAppStatus: Equatable {
+    /// The run works: the name and a spinner; a click shows the Running panel.
+    case running(String)
+    /// The run ended with nothing to show: a check mark replaces the spinner, then the capsule hides itself.
+    case done(String)
+}
+
 @MainActor
 final class MicroAppFlowController: NSObject {
     let session = MicroAppFlowSession()
     /// Shows a short message (the 'Copied' toast, errors that fit two lines).
     var onToast: ((String) -> Void)?
+    /// The toast of a `running_panel: toast` run; `nil` hides it.
+    var onStatus: ((MicroAppStatus?) -> Void)?
+    /// Whether the `running_panel: toast` toast is on screen.
+    private(set) var statusShown = false
+    /// A click on the toast asked for the Running panel: the rest of the run shows panels as usual.
+    private var statusOpened = false
     /// A micro-app needs Accessibility and Ting does not have it: show the Accessibility window.
     var onAccessibilityNeeded: (() -> Void)?
     /// The micro-apps folder as the user sees it, for the 'not found' error.
@@ -252,6 +266,7 @@ final class MicroAppFlowController: NSObject {
         startedID = nil
         session.state = .closed
         panel?.orderOut(nil)
+        hideStatus()
     }
 
     // MARK: Steps
@@ -326,6 +341,7 @@ final class MicroAppFlowController: NSObject {
         generation += 1
         let current = generation
         pendingHash = ""
+        statusOpened = false
         showWorking(app)
         let stdin = app.input == .clipboard ? (pasteboard.string(forType: .string) ?? "") : nil
         var runner = self.runner
@@ -436,6 +452,11 @@ final class MicroAppFlowController: NSObject {
         }
         switch plan.show {
         case .nothing:
+            // A `running_panel: toast` run with no output still says it is over.
+            if statusShown {
+                statusShown = false
+                onStatus?(.done(title))
+            }
             close()
         case .toast(let message):
             close()
@@ -591,6 +612,7 @@ final class MicroAppFlowController: NSObject {
     /// The working state at once, its Running panel only after `runningPanelDelay`: until then the panel is hidden.
     /// A zero delay shows the panel at once.
     private func showWorking(_ app: MicroApp) {
+        if app.runningPanel == .toast && !statusOpened { return showStatus(app) }
         guard runningPanelDelay > .zero else { return show(.working(app)) }
         cancelWorkingReveal()
         // The state first: hiding the panel resigns its key status.
@@ -606,6 +628,29 @@ final class MicroAppFlowController: NSObject {
         }
     }
 
+    /// `running_panel: toast`: the run works with a toast and no panel, so nothing takes the focus from a
+    /// dialog the run opens (Touch ID for `sudo`).
+    private func showStatus(_ app: MicroApp) {
+        cancelWorkingReveal()
+        session.state = .working(app)
+        panel?.orderOut(nil)
+        statusShown = true
+        onStatus?(.running(app.shownName))
+    }
+
+    /// A click on the toast: the Running panel, with the live output and Esc to stop the run.
+    func openStatus() {
+        guard statusShown, case .working(let app) = session.state else { return }
+        statusOpened = true
+        show(.working(app))
+    }
+
+    private func hideStatus() {
+        guard statusShown else { return }
+        statusShown = false
+        onStatus?(nil)
+    }
+
     private func cancelWorkingReveal() {
         workingReveal?.cancel()
         workingReveal = nil
@@ -614,6 +659,7 @@ final class MicroAppFlowController: NSObject {
 
     private func show(_ state: MicroAppFlowSession.State) {
         cancelWorkingReveal()
+        hideStatus()
         if case .working = state { workingCardShown = true }
         let panel = self.panel ?? makePanel()
         panel.multilineInput = false

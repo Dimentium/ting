@@ -20,9 +20,9 @@ public struct Contributor: Equatable, Sendable {
 public enum Contributors {
     public static let all: [Contributor] = [
         Contributor(name: "Grigory Bakunov", login: "bobuk", contributions: "Author and maintainer"),
-        // Poppa is pull request #122.
+        // Poppa is pull request #122; the clickable micro-app running toast is #119.
         Contributor(name: "Pavel Alay", login: "pavel-alay",
-                    contributions: "launcha files, folder access, iCloud Drive, ignored files, System Settings panes, micro-app hotkeys, AI effort, Emojja, terminal output, clickable footer hints, the My Schedule hotkey, resizable My Schedule, Poppa"),
+                    contributions: "launcha files, folder access, iCloud Drive, ignored files, System Settings panes, micro-app hotkeys, AI effort, Emojja, terminal output, clickable footer hints, the My Schedule hotkey, resizable My Schedule, Poppa, clickable micro-app running toast"),
         // Pull requests #1, #2, #4, #115 and #116.
         Contributor(name: "Андрей", login: "lost-illusion",
                     contributions: "Clipboard history (Clipbawd), the launcha converter, links in micro-app results, Chatta over an OpenAI-compatible API, local models in Configure Ting"),

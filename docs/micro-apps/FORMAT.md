@@ -56,6 +56,7 @@ tools: [dig, whois]              # optional; programs the code needs on PATH
 hidden: false                    # optional; true: not listed in launcha
 icon: 🌐                         # optional; one emoji or letter, or an SF Symbol name
 remember: true                   # optional; false: do not offer the last values
+running_panel: panel             # optional; toast: a toast instead of the Running panel
 timeout: 60                      # optional; seconds for the whole run, 1 to microApps.maxTimeout (default 300)
 
 params:                          # optional; asked in this order
@@ -88,6 +89,12 @@ output:                          # optional; without it nothing is shown or copi
   symbol name macOS does not know shows the terminal symbol. The person can set
   another icon in Settings › Micro-apps; that one is kept in `microIcons` of
   `config.json` and wins over the file.
+- `running_panel: toast` shows the name in a toast while the run works, in place of the
+  Running panel. The toast never takes keyboard focus, so a dialog the run opens
+  keeps it: the Touch ID prompt of `sudo` waits for a touch, not a click. A click
+  on the toast shows the Running panel, where Esc stops the run. Questions, errors and results still show in the panel; a
+  run with no `output` ends with a `✓` in the same toast, which lets clicks through and hides after three seconds.
+  While the toast is on screen, Ting's other short notifications are not shown.
 - A file may also have `inherit: LIBRARY` (see [Inheriting a library](#inheriting-a-library))
   and `context: [SOURCE, …]` (see [Context](#context)).
 - Every param must be read by some step. Required params are always shown in

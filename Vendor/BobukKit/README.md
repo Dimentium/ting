@@ -31,7 +31,7 @@ recipes, exact API signatures, and known macOS/Swift 6 pitfalls — also vendore
 | App-wide Light/Dark/System setting | `AppearanceChoice` (`apply()`, `stored(in:key:)`) | BobukUI |
 | Color themes: 18 multi-color presets, 10 customizable color roles, WCAG contrast tokens, live store & Settings UI | `RGB`, `ThemeColorRole`, `ThemePreset`, `ThemeColors`, `ThemePaletteConfig`, `ThemeTokens`, `ThemeStore`, `ThemedSection`, `ThemeSettingsSection`, `ThemeSettingsFormRows`, `ThemeSwatchStrip`, `ThemePreview`, `.themedSurface(_:)`, `ChromeWindow.bindTheme`, `BobukPanel.bindTheme` | BobukCore / BobukUI |
 | Small bordered or accent button, mono caps label | `QuietButtonStyle(palette:prominent:)`, `MonoLabel` | BobukUI |
-| A short message near the top of the screen | `ToastController` | BobukUI |
+| A short message near the top of the screen, optionally clickable or with a running/done indicator | `ToastController` | BobukUI |
 | Global hotkey (no Accessibility permission) | `GlobalHotkeyCenter(signature:)` | BobukSystem |
 | Hotkey strings `option+shift+cmd+f`, key names, modifier taps | `Hotkey`, `KeyCodes`, `ModifierSet`, `ModifierTapDetector` | BobukCore |
 | Keys macOS never reports (Stop, Again, Undo, Cut, Copy, Paste, Find, F21–F24) as hotkeys, opt-in with Input Monitoring | `HIDKeyMonitor` → `GlobalHotkeyCenter.extendedKeys`, `onUnclaimedExtendedKey`, `KeyCodes.extended` | BobukSystem / BobukCore |

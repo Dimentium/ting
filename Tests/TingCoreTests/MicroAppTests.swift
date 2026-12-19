@@ -169,6 +169,17 @@ output:
         #expect(try ConfigCodec.decode(ConfigCodec.encode(config)) == config)
     }
 
+    @Test func runningPanel() throws {
+        func file(_ value: String) -> String {
+            "format: ting.microapp/2\nrunning_panel: \(value)\ndescription: d\ninput: none\ncommand: x\n"
+        }
+        #expect(try app(file("toast")).runningPanel == .toast)
+        #expect(try app(file("panel")).runningPanel == .panel)
+        #expect(try app("format: ting.microapp/2\ndescription: d\ninput: none\ncommand: x\n").runningPanel == .panel)
+        let found = issues(file("hidden"))
+        #expect(found.map(\.line) == [2] && found[0].message.contains("it must be one of: panel, toast"), "\(found)")
+    }
+
     @Test func hiddenAndRemember() throws {
         let a = try app("""
         format: ting.microapp/2

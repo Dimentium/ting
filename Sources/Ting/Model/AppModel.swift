@@ -74,7 +74,8 @@ final class AppModel {
     @ObservationIgnored private let windowManager: WindowManaging
     /// Captures and restores saved window layouts.
     @ObservationIgnored let windowLayouts: WindowLayoutService
-    @ObservationIgnored private let toast: ToastController
+    /// Every toast: the ordinary notifications and the capsule of a `running_panel: toast` micro-app run.
+    @ObservationIgnored private let toast: AppToasts
     @ObservationIgnored private let launchaModel: LaunchaModel
     @ObservationIgnored let launcha: LaunchaController
     @ObservationIgnored let lowkey: LowkeyIntegration
@@ -106,7 +107,7 @@ final class AppModel {
     /// True while the gear menu tracks: the launchers stay open but take no keys or hotkeys.
     @ObservationIgnored private(set) var isMenuTracking = false
     /// The one open micro-app flow: approval, working state and result.
-    @ObservationIgnored private let microFlow = MicroAppFlowController()
+    @ObservationIgnored private let microFlow: MicroAppFlowController
     /// The Accessibility window, and whether Ting may use Accessibility.
     @ObservationIgnored let accessibility: AccessibilityWindowController
     /// Held-key guard for the launcha hotkey: a repeat while held never toggles twice.
@@ -126,12 +127,14 @@ final class AppModel {
     /// `presentsWindows` false: the launchers keep their state but show no window (tests).
     /// `openWindows`, `layoutService` and `accessibilityCheck` replace the windows of this Mac and
     /// the Accessibility permission (tests); without windows, tests get no window list at all and
-    /// layouts neither read nor move windows.
+    /// layouts neither read nor move windows. `toastPresenter` and `microAppFlow` keep toasts and
+    /// micro-app runs off screen and away from the person's approvals (tests).
     init(presentsWindows: Bool = true, store: ConfigStore? = nil, hotkeys: HotkeyService? = nil,
          clipbawd: ClipbawdHistory? = nil, theme: ThemeStore? = nil, windowManager: WindowManaging? = nil,
          scheduleService: (any ScheduleServing)? = nil, extendedKeys: (() -> ExtendedKeySource?)? = nil,
          openWindows: OpenWindowsSource? = nil, accessibilityCheck: (() -> Bool)? = nil,
-         layoutService: WindowLayoutService? = nil, openAIChat: OpenAIChatSession? = nil, poppa: PoppaShow? = nil) {
+         layoutService: WindowLayoutService? = nil, openAIChat: OpenAIChatSession? = nil, poppa: PoppaShow? = nil,
+         toastPresenter: ToastPresenting? = nil, microAppFlow: MicroAppFlowController? = nil) {
         self.presentsWindows = presentsWindows
         openAIChatSession = openAIChat
         // Tests (no windows) never read the keyboards or ask for Input Monitoring.
@@ -155,7 +158,8 @@ final class AppModel {
                                     defaultAppearance: .dark, defaultPreset: .amber,
                                     appliesToApplication: false)
         }
-        self.toast = ToastController(theme: self.theme, mark: AnyView(TingMark(size: 12)))
+        self.toast = AppToasts(presenter: toastPresenter ?? ToastController(theme: self.theme, mark: AnyView(TingMark(size: 12))))
+        self.microFlow = microAppFlow ?? MicroAppFlowController()
         self.store = store ?? ConfigStore()
         let environment = store.map { ["TING_CONFIG": $0.url.path] } ?? ProcessInfo.processInfo.environment
         // Tests (no windows) never watch the person's clipboard.
@@ -431,6 +435,8 @@ final class AppModel {
         launchaModel.onFirePoppa = { [weak self] in self?.firePoppa() }
         microFlow.clipboardSnapshot = { [weak self] in self?.clipbawd.microAppSnapshot() }
         microFlow.onToast = { [weak self] message in self?.toast.show(message) }
+        toast.onOpenRunning = { [weak self] in self?.microFlow.openStatus() }
+        microFlow.onStatus = { [weak self] status in self?.toast.showStatus(status) }
         microFlow.onAccessibilityNeeded = { [weak self] in self?.accessibility.show() }
         accessibility.onGranted = { [weak self] in self?.toast.show("Accessibility is on. Try the action again.") }
         microFlow.folderDisplay = { [weak self] in self?.microStore.displayPath ?? "the micro-apps folder" }

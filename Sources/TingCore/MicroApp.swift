@@ -11,6 +11,15 @@ public struct MicroApp: Equatable, Sendable {
         case none
     }
 
+    /// What a run shows while it works (`running_panel`).
+    public enum RunningPanel: String, Equatable, Sendable, CaseIterable {
+        /// The Running panel, which takes keyboard focus so Esc can stop the run.
+        case panel
+        /// A toast with the name, which never takes focus: a dialog the run opens (Touch ID for
+        /// `sudo`) keeps it. A click on it shows the Running panel.
+        case toast
+    }
+
     public enum OutputTarget: String, Equatable, Sendable, CaseIterable {
         case clipboard, panel
         /// Pasted into the app where the micro-app started.
@@ -78,6 +87,8 @@ public struct MicroApp: Equatable, Sendable {
     public var icon: MicroIcon?
     /// Offer the last used parameter values next time (default `true`).
     public var remember: Bool
+    /// From the `running_panel` key; `.panel` when the file has none.
+    public var runningPanel: RunningPanel = .panel
     public var params: [Param]
     /// The parts of the context the file reads (`context:`), in file order.
     public var context: [MicroAppContextSource]
@@ -219,8 +230,8 @@ public enum MicroAppChecker {
     public static let maxFileSize = 256 * 1024
     public static var tooLargeMessage: String { "the file is larger than \(maxFileSize / 1024) KB" }
     public static let notUTF8Message = "the file is not UTF-8 text"
-    public static let topKeys = ["format", "inherit", "id", "name", "description", "tools", "hidden", "icon", "remember", "timeout", "params",
-                                 "context", "input", "command", "steps", "output"]
+    public static let topKeys = ["format", "inherit", "id", "name", "description", "tools", "hidden", "icon", "remember", "running_panel", "timeout",
+                                 "params", "context", "input", "command", "steps", "output"]
     /// The keys of a library file (`libs/NAME.yaml`).
     public static let libraryKeys = ["format", "description", "tools", "timeout", "params", "context", "input", "steps", "output"]
     public static let requiredTopKeys = ["format", "description", "input"]
@@ -518,6 +529,8 @@ public enum MicroAppChecker {
                 icon = MicroIcon(text)
                 if icon == nil { fail(e.value.line, "`icon` must be \(MicroIcon.rule)") }
             }
+            let runningPanel = top["running_panel"].flatMap { oneOf($0.value, "running_panel", MicroApp.RunningPanel.allCases.map(\.rawValue)) }
+                .flatMap(MicroApp.RunningPanel.init) ?? .panel
             var timeLimit = MicroAppRunRules.timeLimit
             var timeOK = true
             if let e = top["timeout"] {
@@ -571,12 +584,14 @@ public enum MicroAppChecker {
                                    params: kept.map(\.param), context: declaredContext, input: input, command: command, output: output,
                                    timeLimit: timeLimit)
                 app.icon = icon
+                app.runningPanel = runningPanel
                 return app
             }
             var app = MicroApp(id: id, name: name, description: description, tools: tools, hidden: hidden, remember: remember,
                                params: kept.map(\.param), context: declaredContext, input: input, steps: steps, output: output,
                                timeLimit: timeLimit, source: text)
             app.icon = icon
+            app.runningPanel = runningPanel
             return app
         }
 

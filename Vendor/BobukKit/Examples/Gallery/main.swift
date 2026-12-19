@@ -240,6 +240,29 @@ import BobukUpdates
     print(output.path)
 }
 
+/// The toast capsule with a status indicator: a running task and the same task completed. The two
+/// renders must have the same size: the indicator square does not change with its kind.
+@MainActor func renderToast(indicator: ToastIndicator, message: String, dark: Bool, output: URL) throws -> CGSize {
+    let palette = PickerPalette.bobukAmber
+    let mark = AnyView(RoundedRectangle(cornerRadius: 3).fill(Color(nsColor: palette.accent)).frame(width: 12, height: 12))
+    let hosting = NSHostingView(rootView: ToastCapsule(message: message, indicator: indicator, palette: palette, mark: mark))
+    let size = hosting.fittingSize
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.contentView = hosting
+    hosting.setFrameSize(size)
+    hosting.layoutSubtreeIfNeeded()
+    guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw CocoaError(.fileWriteUnknown) }
+    hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+    guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+    try data.write(to: output)
+    window.close()
+    print(output.path, "\(Int(size.width))×\(Int(size.height))")
+    return size
+}
+
 let output = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "/tmp/bobukkit-gallery", isDirectory: true)
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 try MainActor.assumeIsolated {
@@ -250,6 +273,11 @@ try MainActor.assumeIsolated {
         }
         try renderWindow(dark: dark, output: output.appendingPathComponent("window-\(dark ? "dark" : "light").png"))
     }
+    let running = try renderToast(indicator: .progress, message: "Backup Photos", dark: false,
+                                  output: output.appendingPathComponent("toast-running.png"))
+    let completed = try renderToast(indicator: .success, message: "Backup Photos", dark: false,
+                                    output: output.appendingPathComponent("toast-completed.png"))
+    precondition(running == completed, "toast capsule size changed with its indicator")
     for id in ["amber", "catppuccin", "kanagawa", "flexoki"] {
         if let preset = ThemePreset.named(id) {
             try renderThemedSettings(preset: preset, dark: true, output: output.appendingPathComponent("theme-\(id)-dark.png"))
