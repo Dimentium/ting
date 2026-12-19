@@ -26,6 +26,29 @@ import TingWidga
         level: floating
     """
 
+    @Test func launchaIsOptInAndRespectsDisabledParents() throws {
+        let yaml = """
+        format: ting.widga.layer/1
+        widgets:
+          - id: parent
+            relativeTo: screen:top
+            anchor: top
+            content: [clock]
+          - id: child
+            relativeTo: widget:parent:bottom
+            anchor: top
+            launcha: true
+            content: [clock]
+        """
+        let layout = try WidgetLayout.parse(yaml)
+        #expect(layout.launchaIDs(disabled: []) == ["child"])
+        #expect(layout.launchaIDs(disabled: ["parent"]).isEmpty)
+        #expect(layout.launchaIDs(disabled: ["child"]).isEmpty)
+        #expect(throws: YAMLError.self) {
+            try WidgetLayout.parse(yaml.replacingOccurrences(of: "true", with: "maybe"))
+        }
+    }
+
     @Test func nestingLimitIsIndependentOfFileOrder() throws {
         let header = "format: ting.widga.layer/1\nwidgets:\n"
         let rows = (0..<129).map { i in

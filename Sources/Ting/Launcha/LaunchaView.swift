@@ -286,7 +286,9 @@ private struct ResultRow: View {
         Button(action: action) {
             PickerRow(selected: selected, palette: TingPickerStyle.palette) {
             HStack(spacing: PickerMetrics.columnSpacing) {
-                if case .clipbawd = row.kind {
+                if case .widget = row.kind {
+                    Image(systemName: "rectangle.3.group").scaledFont(size: 16).frame(width: 24, height: 24)
+                } else if case .clipbawd = row.kind {
                     Image(systemName: "list.clipboard").scaledFont(size: 16).frame(width: 24, height: 24)
                 } else if case .schedule = row.kind {
                     Image(systemName: "calendar").scaledFont(size: 16).foregroundStyle(Color.tingAmber).frame(width: 24, height: 24)
@@ -387,6 +389,7 @@ private struct ResultRow: View {
     private static let systemSettingsApp = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences")
 
     private var help: String {
+        if case .widget = row.kind { return "Toggle widget \(row.name)" }
         if row.isMicro { return row.detail.isEmpty ? row.name : "\(row.name): \(row.detail)" }
         if row.isCalculation { return row.name }
         if row.isLowkeySite { return "\(row.name): \(row.detail)" }
@@ -410,6 +413,7 @@ private struct ResultRow: View {
         case .micro(_, _, let isWorking):
             isWorking ? "\(row.name), micro-app" : "\(row.name), micro-app, not working. \(row.detail)"
         case .calculation: "Result \(row.name)"
+        case .widget: "\(row.name), Widga widget"
         case .clipbawd: "Clipbawd, clipboard history"
         case .schedule: "My Schedule, calendar events and availability"
         case .chatta: "Chatta, AI agent chat"
@@ -430,6 +434,7 @@ private struct ResultRow: View {
         case .file: "Opens the file with its usual app"
         case .micro(_, _, let isWorking): isWorking ? "Starts the micro-app" : "Shows the error of the file"
         case .calculation: "Copies the result"
+        case .widget: "Toggles widget visibility"
         case .clipbawd: "Opens clipboard history"
         case .schedule: "Opens upcoming calendar events and availability"
         case .chatta: "Opens Chatta agent chat"

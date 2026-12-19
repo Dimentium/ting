@@ -25,6 +25,7 @@ public struct WidgetLayout: Equatable, Sendable {
         public let vertical: Bool
         public let gap: Double
         public let content: [String]
+        public let launcha: Bool
         public let root: String
         public var parentID: String? {
             switch target {
@@ -64,7 +65,7 @@ public struct WidgetLayout: Equatable, Sendable {
         var contents: [String: [String]] = [:]
         var order: [String] = []
         for field in try list.list() {
-            let f = try field.fields(["id", "relativeTo", "anchor", "offset", "content", "axis", "gap", "level"])
+            let f = try field.fields(["id", "relativeTo", "anchor", "offset", "content", "axis", "gap", "level", "launcha"])
             guard let id = try f["id"]?.string(), let ids = try f["content"]?.identifiers(),
                   !ids.isEmpty, f["relativeTo"] != nil, f["anchor"] != nil else {
                 throw field.error("expected id, relativeTo, anchor and nonempty content")
@@ -132,7 +133,7 @@ public struct WidgetLayout: Equatable, Sendable {
             let placement = try Widget(id: id, target: target, point: point,
                 position: .init(area: area, level: level, anchor: anchor, dx: dx, dy: dy),
                 vertical: axis == "vertical", gap: f["gap"]?.number() ?? 0, content: ids,
-                root: parent?.root ?? id)
+                launcha: f["launcha"]?.boolean() ?? false, root: parent?.root ?? id)
             resolved[id] = placement
             sorted.append(placement)
         }
@@ -212,6 +213,12 @@ extension WidgetLayout {
         }
     }
 
+    /// Hidden widgets stay searchable so Launcha can restore them.
+    public func launchaIDs(disabled: Set<String>) -> [String] {
+        let enabled = Selection(widgets, disabled: disabled).widgets
+        return widgets.compactMap { $0.launcha && enabled.contains($0.id) ? $0.id : nil }
+    }
+
     public var outline: [(widget: Widget, depth: Int)] {
         let children = Dictionary(grouping: widgets, by: \.parentID)
         var rows: [(Widget, Int)] = []
@@ -227,6 +234,12 @@ extension WidgetLayout {
 }
 
 private extension Field {
+    func boolean() throws -> Bool {
+        guard case .scalar(let scalar) = node, scalar.style == .plain, let value = Bool(scalar.value)
+        else { throw error("expected true or false") }
+        return value
+    }
+
     func identifiers() throws -> [String] {
         try list().map { field in
             let id = try field.string()

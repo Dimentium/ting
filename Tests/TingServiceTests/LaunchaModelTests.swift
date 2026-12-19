@@ -566,6 +566,28 @@ final class LaunchaModelTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: usage.path))
     }
 
+    func testWidgetSearchRefreshesAndTogglesAfterClosing() async throws {
+        let fixture = try makeModel(files: [])
+        let model = fixture.model
+        var toggled: [String] = []
+        model.onToggleWidget = { [weak model] id in
+            XCTAssertEqual(model?.isOpen, false)
+            toggled.append(id)
+        }
+        model.onStartMicro = { _ in XCTFail("Widget toggles must bypass the micro-app flow") }
+        model.open()
+        model.query = "widga"
+        model.widgetIDs = ["dashboard"]
+        XCTAssertEqual(model.selectedRow?.id, "widget:dashboard")
+        model.widgetIDs = []
+        XCTAssertFalse(model.rows.contains { $0.id == "widget:dashboard" })
+        model.widgetIDs = ["dashboard"]
+        model.query = "dashboard"
+        XCTAssertEqual(model.selectedRow?.name, "dashboard")
+        _ = await model.activateSelection()
+        XCTAssertEqual(toggled, ["dashboard"])
+    }
+
     func testMicroAppsAreListedAndStartTheFlow() async throws {
         let apps = root.appendingPathComponent("Applications")
         try FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)

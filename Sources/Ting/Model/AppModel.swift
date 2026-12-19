@@ -209,6 +209,7 @@ final class AppModel {
             runningAppIDs: presentsWindows ? { LaunchaModel.runningAppIDs() } : { LaunchaRunningApps() },
             windows: windowSource, windowsAccess: accessCheck)
         launcha = LaunchaController(model: launchaModel, presentsWindow: presentsWindows)
+        launchaModel.onToggleWidget = { [weak self] id in self?.toggleWidget(id) }
         launcha.onBeginShortcutRecording = { [weak self] owner in self?.beginHotkeyRecording(owner) }
         launcha.onEndShortcutRecording = { [weak self] owner in self?.endHotkeyRecording(owner) }
         launcha.onSaveShortcut = { [weak self] row, hotkey in
@@ -564,7 +565,10 @@ final class AppModel {
         let microIDs = Set(microApps.compactMap { $0.app?.id })
         widgaStore.watch(microIDs: microIDs, microFolderIssue: microStore.catalog.folderIssue?.message) { [weak self] catalog in
             guard let self else { return }
-            if self.widgaCatalog != catalog { self.widgaCatalog = catalog }
+            if self.widgaCatalog != catalog {
+                self.widgaCatalog = catalog
+                self.syncLaunchaWidgets()
+            }
             self.widgaRevision &+= 1
         }
     }
@@ -619,6 +623,12 @@ final class AppModel {
     func showWidgetCatalog(_ visible: Bool) {
         showingWidgetCatalog = visible
         syncWidgaCatalog()
+    }
+
+    private func syncLaunchaWidgets() {
+        let settings = config.widga
+        launchaModel.widgetIDs = settings.enabled
+            ? widgaCatalog?.layout?.launchaIDs(disabled: Set(settings.disabled)) ?? [] : []
     }
 
     private func syncWidgaCatalog() {
@@ -1352,6 +1362,7 @@ final class AppModel {
             leader.setMicroApps(catalog)
             launchaModel.setMicroApps(catalog.launchaCandidates(bindings: next.items), folder: microStore.folderURL)
         }
+        if next.widga != previous.widga { syncLaunchaWidgets() }
         if next.widga.enabled != previous.widga.enabled {
             if next.widga.enabled {
                 // Settings may already have loaded the missing folder. Reload even if

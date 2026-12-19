@@ -30,6 +30,7 @@ struct LaunchaRow: Identifiable, Equatable {
         case settingsPane(URL)
         /// A shortcut of the Shortcuts app, by its identifier.
         case shortcut(id: String)
+        case widget(String)
         /// A micro-app or a broken micro-app file. A start goes to the micro-app flow.
         case micro(file: URL, start: LaunchaMicroStart, isWorking: Bool)
         /// The value of the query as a calculation or a conversion. Return copies it; the row
@@ -49,7 +50,7 @@ struct LaunchaRow: Identifiable, Equatable {
     var url: URL? {
         switch kind {
         case .app(let url), .file(let url), .lowkeySite(let url), .micro(let url, _, _): url
-        case .clipbawd, .schedule, .chatta, .emojja, .poppa, .windowSwitch, .window, .calculation, .settingsPane, .shortcut, .quicklink: nil
+        case .widget, .clipbawd, .schedule, .chatta, .emojja, .poppa, .windowSwitch, .window, .calculation, .settingsPane, .shortcut, .quicklink: nil
         }
     }
     /// Only local apps, files and micro-apps can be revealed in Finder.
@@ -57,7 +58,7 @@ struct LaunchaRow: Identifiable, Equatable {
         switch kind {
         case .app(let url), .file(let url), .micro(let url, _, _): url
         case .quicklink(let link, _): link.url.flatMap { $0.isFileURL ? $0 : nil }
-        case .clipbawd, .schedule, .chatta, .emojja, .poppa, .windowSwitch, .window, .lowkeySite, .calculation, .settingsPane, .shortcut: nil
+        case .widget, .clipbawd, .schedule, .chatta, .emojja, .poppa, .windowSwitch, .window, .lowkeySite, .calculation, .settingsPane, .shortcut: nil
         }
     }
 
@@ -116,7 +117,7 @@ struct LaunchaRow: Identifiable, Equatable {
         case .windowSwitch: .launcher(.windowSwitch)
         case .schedule: .launcher(.schedule)
         case .quicklink(_, let index): .quicklink(index)
-        case .file, .window, .lowkeySite, .micro, .calculation, .settingsPane, .shortcut: nil
+        case .widget, .file, .window, .lowkeySite, .micro, .calculation, .settingsPane, .shortcut: nil
         }
     }
 
@@ -130,6 +131,7 @@ struct LaunchaRow: Identifiable, Equatable {
 /// A searchable source retains everything its row needs after ranking, including the exact bundle or file.
 private enum LaunchaEntry {
     case app(IndexedLaunchaApp)
+    case widget(String)
     case micro(LaunchaMicroCandidate)
     case site(LowkeySite)
     case settingsPane(SystemSettingsPane)
@@ -145,6 +147,9 @@ private enum LaunchaEntry {
     var candidate: LaunchaCandidate {
         switch self {
         case .app(let app): app.candidate
+        case .widget(let id):
+            LaunchaCandidate(id: "widget:\(id)", name: id, target: .url("ting:widget:\(id)"),
+                             searchNames: ["widga", "widget", "toggle widget \(id)"])
         case .micro(let micro): micro.candidate
         case .site(let site): site.candidate
         case .settingsPane(let pane): pane.candidate
@@ -171,6 +176,9 @@ private enum LaunchaEntry {
         case .app(let app):
             kind = .app(app.url)
             detail = ""
+        case .widget(let id):
+            kind = .widget(id)
+            detail = "Widga · Toggle widget"
         case .micro(let micro):
             kind = .micro(file: microFolder.appendingPathComponent(micro.file), start: micro.start, isWorking: micro.isWorking)
             detail = micro.problem.map { "Not working: \($0)" } ?? micro.description
@@ -265,6 +273,7 @@ final class LaunchaModel {
     @ObservationIgnored var onStartMicro: ((LaunchaMicroStart) -> Void)?
     /// Copies the value of a calculation, after the panel closed.
     @ObservationIgnored var onCopyValue: ((String) -> Void)?
+    @ObservationIgnored var onToggleWidget: ((String) -> Void)?
     @ObservationIgnored var onOpenClipbawd: (() -> Void)?
     @ObservationIgnored var onOpenSchedule: (() -> Void)?
     @ObservationIgnored var onOpenChatta: (() -> Void)?
@@ -380,6 +389,9 @@ final class LaunchaModel {
     @ObservationIgnored private let home: URL
     @ObservationIgnored private let refreshInterval: Duration
     @ObservationIgnored private var apps: [IndexedLaunchaApp] = []
+    @ObservationIgnored var widgetIDs: [String] = [] {
+        didSet { if widgetIDs != oldValue, isOpen { recompute(keepSelection: true) } }
+    }
     @ObservationIgnored private var microApps: [LaunchaMicroCandidate] = []
     @ObservationIgnored private var microFolder: URL?
     @ObservationIgnored private var lowkeySites: [LowkeySite] = []
@@ -561,6 +573,9 @@ final class LaunchaModel {
         switch row.kind {
         case .calculation(let value):
             onCopyValue?(value)
+            return nil
+        case .widget(let id):
+            onToggleWidget?(id)
             return nil
         case .clipbawd:
             onOpenClipbawd?()
@@ -756,6 +771,7 @@ final class LaunchaModel {
         if poppaEnabled { entries.append(.poppa) }
         if windowSwitchEnabled { entries.append(.windowSwitch) }
         entries.append(contentsOf: quicklinks.enumerated().map { LaunchaEntry.quicklink($1, index: $0) })
+        entries.append(contentsOf: widgetIDs.map(LaunchaEntry.widget))
         entries.append(contentsOf: microApps.map(LaunchaEntry.micro))
         entries.append(contentsOf: lowkeySites.map(LaunchaEntry.site))
         if systemSettings { entries.append(contentsOf: SystemSettingsPane.all.map(LaunchaEntry.settingsPane)) }

@@ -72,7 +72,18 @@ Check the folder. The checker should report clock as placed. A clock needs
 no micro-app, approval or Accessibility access. Tell the user to enable
 Use Widga in Settings → Widga if it is off.
 
-## Selecta visibility
+## Visibility in Selecta and Launcha
+
+To let Launcha toggle a widget, add `launcha: true` to that widget in
+`layout.yaml` (for example, under `- id: middle` above). It defaults to
+`false`. Search by widget ID, `widga` or `widget`. This works for roots
+and children independently. Disabled widgets and their descendants are
+excluded. Hidden widgets remain searchable. Toggling a child under a
+hidden parent changes its own switch and takes effect when the parent returns.
+
+Launcha uses the same visibility switch as Selecta. It does not launch a
+micro-app or grant approval. Keep source-only micro-apps out of search with
+`hidden: true` in their own YAML. Review locked sources in Settings → Micro-apps.
 
 When requested, add a Selecta binding in Settings → Bindings → Toggle Widget
 or add an item such as {"key":"m","label":"Middle","widget":"middle"}

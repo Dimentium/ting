@@ -42,6 +42,7 @@ import Testing
             "guide `\(AgentPrompt.guide(forFormat: document))`",
             "use \(AgentPrompt.guideLink(forFormatLink: link)) instead",
             "format document `\(document)`",
+            "launcha: true",
             "widga step (show, hide, toggle, status)",
             "hidden: true",
             "one file named `<id>.yaml`",
